@@ -11,6 +11,7 @@ import docker
 
 from .config import ContainerPolicy, Settings, parse_policy
 from .learning import container_key
+from .links import PortMapping, parse_ports
 
 log = logging.getLogger(__name__)
 
@@ -47,6 +48,7 @@ class ContainerInfo:
     labels: Mapping[str, str]
     is_self: bool
     policy: ContainerPolicy
+    ports: tuple[PortMapping, ...] = ()
 
     @property
     def running(self) -> bool:
@@ -119,6 +121,7 @@ class DockerService:
                     labels=labels,
                     is_self=self.is_self(cid, name),
                     policy=parse_policy(labels),
+                    ports=parse_ports(item.get("Ports")),
                 )
             )
         return sorted(infos, key=lambda c: (c.name.lower(), c.name))

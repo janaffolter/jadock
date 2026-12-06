@@ -56,8 +56,8 @@ def test_stopping_jadock_itself_is_refused(client):
 # --- read endpoints -------------------------------------------------------------------------
 def test_list_has_the_documented_fields(client):
     data = client.get("/api/containers").json()
-    assert [c["name"] for c in data] == ["web", "db", "jadock"]
-    web, db, me = data
+    by_name = {c["name"]: c for c in data}
+    web, db, me = by_name["web"], by_name["db"], by_name["jadock"]
     assert {"id", "name", "image", "state", "running", "is_self", "autostop", "protected"} <= web.keys()
     assert web["running"] is True and web["autostop"] is True and web["protected"] is False
     assert db["running"] is False and db["protected"] is True
@@ -65,9 +65,12 @@ def test_list_has_the_documented_fields(client):
 
 
 def test_healthz_and_index(client):
-    assert client.get("/healthz").json() == {"status": "ok"}
+    from jadock import __version__
+    assert client.get("/healthz").json() == {"status": "ok", "version": __version__}
     r = client.get("/")
     assert r.status_code == 200 and "Jadock" in r.text
+    from jadock import __version__
+    assert f"Jadock {__version__}" in r.text and "__VERSION__" not in r.text
     assert "frame-ancestors 'none'" in r.headers["content-security-policy"]
 
 
@@ -92,3 +95,22 @@ def test_docker_error_message_is_passed_through(client, service):
     service.start = boom
     r = client.post("/api/containers/db/start", headers=H)
     assert r.status_code == 409 and r.json() == {"error": "container is paused"}
+
+
+# --- ordering: running first, then stopped; each alphanumeric -----------------------------------
+def test_running_first_then_stopped_each_in_alphanumeric_order(client, service):
+    from tests.conftest import info
+    service.containers = [
+        info("1" * 64, "zeta", "running"), info("2" * 64, "Beta", "exited"),
+        info("3" * 64, "web10", "running"), info("4" * 64, "web2", "running"),
+        info("5" * 64, "alpha", "created"), info("6" * 64, "db", "paused"), info("7" * 64, "Alpha-run", "running"),
+    ]
+    names = [c["name"] for c in client.get("/api/containers").json()]
+    assert names == ["Alpha-run", "web2", "web10", "zeta", "alpha", "Beta", "db"]
+
+
+def test_natural_key_is_case_insensitive_and_numeric_aware():
+    from jadock.api import natural_key
+    assert natural_key("web2") < natural_key("web10") < natural_key("Xylo")
+    assert natural_key("Apple") < natural_key("banana")
+    assert natural_key("1app") < natural_key("app")  # digits-first names do not crash the comparison

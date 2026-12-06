@@ -1,34 +1,35 @@
 # Jadock
 
-**Jadock** is a mini Docker admin with an idle-aware optimizer: one small container with a web
-page to start or stop any container, plus a controller that learns when your apps are idle
-and stops them for you, so your laptop or home server only runs what you actually use.
+One small container that gives you **a web page to start/stop any Docker container on the
+local host** and **a controller that stops idle containers automatically** (opt-in, per
+container), with a **learning function** that tightens the idle thresholds from observed
+behaviour.
 
 For laptops and small home servers running plain Docker / Compose. Not for Swarm or Kubernetes.
 
 > **MVP warning:** no authentication, raw `docker.sock`, plain HTTP. Read [Accepted MVP risks](#accepted-mvp-risks).
 
-## Quick start
+## Quick start (install or update)
 
-Get the project as the **zip** (or clone it) so the folder structure is preserved. The
-Python package folder `jadock/` must sit **next to** the `Dockerfile`; see
-[Project layout](#project-layout).
+Everything ships as **one zip** containing the whole project, including the files that did not
+change. The same two commands install it the first time and update it later:
 
 ```bash
-unzip jadock.zip && cd jadock
-
-# Files downloaded from a browser can end up private (mode 600), which the non-root
-# container user could not read. Make them readable:
-chmod -R u+rwX,go+rX .
-
-# Linux: let the non-root container user reach the socket
-export DOCKER_GID=$(stat -c '%g' /var/run/docker.sock)
-# Docker Desktop (macOS/Windows): export DOCKER_GID=0   (see Troubleshooting)
-
-docker compose up -d --build
+cd ~/GitHub                                   # the folder that CONTAINS (or will contain) jadock/
+unzip -o ~/Downloads/jadock-0.1.1.zip         # overwrites the project files in jadock/
+bash jadock/redeploy.sh                       # rebuilds and replaces the containers
 ```
 
-Then browse to <http://127.0.0.1:8080>.
+`redeploy.sh` fixes file permissions, detects the Docker socket group (`DOCKER_GID`), removes the
+old containers, rebuilds the image, starts everything and prints the running version. Your data
+(the `jadock-data` volume) is kept. Add `--no-cache` to force a full rebuild:
+`bash jadock/redeploy.sh --no-cache`.
+
+Then browse to <http://127.0.0.1:8080>. The page footer and `GET /healthz` show the running
+version, so you can always tell which build you are looking at.
+
+Prefer to do it by hand? `export DOCKER_GID=$(stat -c '%g' /var/run/docker.sock)` (Docker Desktop:
+`DOCKER_GID=0`) and `docker compose up -d --build --force-recreate`.
 
 The Compose file also starts `jadock-demo-web` (nginx, opted in with a 2-minute idle window).
 **Jadock starts in dry-run mode**: the controller only logs what it *would* stop
@@ -38,18 +39,36 @@ The Compose file also starts `jadock-demo-web` (nginx, opted in with a 2-minute 
 JADOCK_DRY_RUN=false docker compose up -d
 ```
 
-Multi-arch image: `docker buildx build --platform linux/amd64,linux/arm64 -t jadock:0.1.0 .`
+Multi-arch image: `docker buildx build --platform linux/amd64,linux/arm64 -t jadock:0.1.1 .`
 
 ## Web page
 
-* Lists **all** containers (running or not), sorted by name, with name, image and state.
+* Lists **all** containers (running or not) with name, image and state. **Running containers come first,
+  then the stopped ones; each group is in alphanumeric order** (case-insensitive, numbers in natural order: `web2` before `web10`).
+* **Two layouts:** **Cards** (default) or **List**. Switch with the toggle in the header; the choice is remembered in your browser.
 * `running` = **UP** (green, button **Stop**). Anything else (exited, created, paused,
   restarting, dead, ...) = **DOWN** (red, button **Start**).
+* **Open links:** a running container that publishes ports shows an **Open :8081** link (one per
+  published TCP port) that opens the app in a new tab, so you can connect right after starting it.
+  See [Open links](#open-links).
 * The button is disabled while its request is in flight. The list refreshes every 3 s.
 * A Docker error is shown in a pop-up with Docker's own message (e.g. "port is already allocated").
-* Jadock never stops itself: its own row is shown with a disabled button.
+* Jadock never stops itself: its own row is shown with a disabled button. It does show its **own Open link**, so the main URL is always one click away, even though Jadock is protected.
 * Manual **Stop is immediate** (`timeout=0`, i.e. SIGKILL right away) because it is a user action.
   The controller always stops gracefully.
+
+### Open links
+
+* Built from the container's **published TCP ports** (`ports:` in Compose), for **every** running container, Jadock itself included. The link uses the host
+  name you used to reach Jadock, so `http://127.0.0.1:8080` gives `http://127.0.0.1:8081/`.
+* `http` is used, except for container ports 443 and 8443 (`https`).
+* Well-known non-web ports (databases, SSH, mail, MQTT, ... e.g. 5432, 6379, 3306, 22) get no automatic link.
+* Only **running** containers show links. A container that publishes nothing has none; reach it
+  through a reverse proxy or publish a port.
+* Override with the label `jadock.url`, for example `jadock.url: "http://{host}:8081/admin"`
+  (`{host}` is replaced in the browser), or `jadock.url: "none"` to hide the links. Only `http://`
+  and `https://` URLs are accepted; anything else is ignored.
+* A port published only on `127.0.0.1` works when your browser is on the same machine as Docker.
 
 ## Labels reference
 
@@ -59,6 +78,7 @@ Multi-arch image: `docker buildx build --platform linux/amd64,linux/arm64 -t jad
 | `jadock.protect=true` | off | Never auto-stopped (even if `autostop` is also set). Manual stop still works. |
 | `jadock.idle_minutes` | `15` | Minutes of continuous quiet before the container is stopped (0.5 to 10080). |
 | `jadock.stop_timeout` | `10` | Seconds of graceful shutdown before SIGKILL (0 to 600). |
+| `jadock.url` | automatic | Link shown on a running container: an `http(s)` URL (may contain `{host}`), or `none` to hide links. Default: one link per published web port. |
 | `jadock.cpu_ceiling` | `10` | CPU % of **one core** below which a sample counts as quiet. Also the hard upper limit for the learned threshold (0.1 to 100). |
 
 Invalid label values silently fall back to the defaults.
@@ -90,10 +110,10 @@ Invalid values (e.g. `JADOCK_DRY_RUN=ture`) stop Jadock at startup with a clear 
 
 | Method and path | Notes |
 |---|---|
-| `GET /api/containers` | `id, name, image, state, running, is_self, autostop, protected`, plus `ui` (`status`, `colour`, `button`, `action`) so the UP/DOWN rule lives only on the server. |
+| `GET /api/containers` | `id, name, image, state, running, is_self, autostop, protected`, plus `ui` (`status`, `colour`, `button`, `action`) so the UP/DOWN rule lives only on the server, and `links` (list of `{label, url}`; `url` may contain a `{host}` placeholder; empty unless the container is running). |
 | `POST /api/containers/{id-or-name}/start` | Needs header `X-Jadock: 1`, otherwise `403`. |
 | `POST /api/containers/{id-or-name}/stop` | Same header rule. Immediate (`timeout=0`). `409` for Jadock itself. |
-| `GET /healthz` | `{"status": "ok"}` |
+| `GET /healthz` | `{"status": "ok", "version": "0.1.1"}` |
 
 Errors are always `{"error": "..."}`: `403` header, `404` unknown container, Docker 4xx passed
 through (e.g. `409`), `502` for Docker 5xx, `503` if the daemon is unreachable.
@@ -156,7 +176,10 @@ docker compose exec jadock python -c "import sqlite3;[print(r) for r in sqlite3.
 * A false positive is any start event within 5 minutes after an automatic stop, not only UI clicks. Dry-run never counts.
 * `protect` wins over `autostop`; protected containers are not sampled at all.
 * Learned I/O thresholds use the same method as CPU, with their own floor (1 KiB/s) and ceiling (the env limits).
-* `GET /api/containers` carries one extra field, `ui`, beyond the requested list.
+* Ordering: running first, then stopped, each alphanumeric (natural number order, case-insensitive).
+* `GET /api/containers` carries two extra fields beyond the requested list: `ui` and `links`.
+* "All the images we can run" is read as **all containers** on the host (every container is a runnable image configuration); images without a container are not listed.
+* "Link to connect immediately" is read as a link to the container's published web ports, shown while it is running.
 * Jadock identifies itself by its container id via `HOSTNAME`; an overridden `hostname:` is handled via `JADOCK_SELF_ID` or by name.
 
 ## Project layout
@@ -166,10 +189,10 @@ The build copies the `jadock/` package folder, so it has to be a **subfolder** o
 
 ```
 jadock/
-  jadock/            api.py  docker_client.py  controller.py  idle.py  learning.py
+  jadock/            api.py  docker_client.py  controller.py  idle.py  learning.py  links.py
                      metrics.py  storage.py  config.py  logs.py  main.py  static/index.html
   tests/             pytest suite (CPU %, idle traces incl. sleep/resume, learning, mapping, header check)
-  Dockerfile  docker-compose.yml  requirements.txt  requirements-dev.txt
+  Dockerfile  docker-compose.yml  redeploy.sh  requirements.txt  requirements-dev.txt
 ```
 
 ## Development
@@ -198,60 +221,11 @@ JADOCK_DB_PATH=./jadock.db python -m jadock     # needs access to a Docker socke
   in the Compose file.
 * **Jadock shows up with an enabled Stop button:** it could not identify itself. Set `JADOCK_SELF_ID` to the container name.
 * **Nothing is ever stopped:** you are still in dry-run mode (default). Check `docker logs jadock`.
+* **Which version is running?** The page footer, or `curl -s http://127.0.0.1:8080/healthz`. If it is older than the zip you installed, run `bash jadock/redeploy.sh`.
 * **Check it is healthy:** `docker compose ps`, `docker logs jadock --tail 20`, `curl -s http://127.0.0.1:8080/healthz`.
 
 ## Roadmap (out of scope for the MVP)
 
 Authentication, socket proxy, HTTPS, automatic wake-up proxy for HTTP apps, dependency-aware
-start/stop, per-hour baselines, multi-host support, notifications. Also: Host-header allow-list,
+start/stop, per-hour baselines, multi-host support, notifications. Also: listing images that have no container yet, Host-header allow-list,
 decay for false-positive penalties, CPU averaged over the whole sampling interval.
-
-
-[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
-
-## License
-
-Jadock is free software, released under the
-**[GNU Affero General Public License v3.0](LICENSE)** (AGPL-3.0-only).
-
-Copyright (C) 2026 Jan Affolter
-
-In short:
-
-* You may use, study, modify and share Jadock, including for commercial purposes, as long as
-  you comply with the AGPL-3.0.
-* If you distribute Jadock, or a modified version of it, you must provide the complete
-  corresponding source code under the same license.
-* **Network clause (section 13):** if you modify Jadock and let other people interact with
-  your modified version over a network, you must offer those users the source code of
-  your modified version.
-* Using Jadock unmodified on your own machine or server, for yourself or your team, requires
-  nothing more than keeping the license notice.
-
-This summary is not legal advice. The full text in [LICENSE](LICENSE) is what applies.
-
-### Commercial license
-
-If the AGPL-3.0 does not fit your use case, for example because you want to embed Jadock in a
-proprietary product or service without publishing your source code, a **commercial
-license** is available.
-
-Contact: **[jan.affolter@gmail.com](mailto:jan.affolter@gmail.com)**
-
-### Contributing
-
-Contributions are welcome. Because Jadock is offered under both the AGPL-3.0 and a
-commercial license, contributors are asked to agree to a short **Contributor License
-Agreement (CLA)** before a pull request can be merged. It lets the maintainer keep offering
-both licenses. See [CONTRIBUTING.md](CONTRIBUTING.md) for details.
-
-### Third-party software
-
-Jadock depends on open source libraries (see `requirements.txt`), each under its own
-license. Their licenses are not changed by Jadock's license.
-
-### Warranty
-
-Jadock is provided **"as is"**, without warranty of any kind. In particular, it can stop
-containers, and a manual stop is immediate (SIGKILL), which may cause data loss. Read
-[Accepted MVP risks](#accepted-mvp-risks) before use.
