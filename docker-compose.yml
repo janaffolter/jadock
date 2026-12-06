@@ -1,0 +1,47 @@
+services:
+  jadock:
+    build: .
+    image: jadock:0.1.0
+    container_name: jadock
+    restart: unless-stopped
+    ports:
+      # Localhost only. Publishing on the LAN is an explicit, unsafe opt-in (see README).
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock   # root-equivalent access to the host: see README
+      - jadock-data:/data
+    # The image runs as a non-root user; this gives it access to the socket.
+    # Linux:          DOCKER_GID=$(stat -c '%g' /var/run/docker.sock)
+    # Docker Desktop: DOCKER_GID=0  (or uncomment `user: "0:0"` below)
+    group_add:
+      - "${DOCKER_GID:-999}"
+    # user: "0:0"
+    environment:
+      JADOCK_DRY_RUN: "${JADOCK_DRY_RUN:-true}"     # true = only log what would be stopped
+      JADOCK_LEARNING: "${JADOCK_LEARNING:-true}"
+      JADOCK_SAMPLE_INTERVAL: "${JADOCK_SAMPLE_INTERVAL:-20}"
+    labels:
+      jadock.protect: "true"                          # belt and braces: Jadock never stops itself anyway
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  # Example opted-in container. With JADOCK_DRY_RUN=false it is stopped after
+  # 2 idle minutes (dry-run only logs it). Start it again from the web page.
+  demo-web:
+    image: nginx:alpine
+    container_name: jadock-demo-web
+    labels:
+      jadock.autostop: "true"
+      jadock.idle_minutes: "2"
+      jadock.stop_timeout: "5"
+      jadock.cpu_ceiling: "10"
+    ports:
+      - "127.0.0.1:8081:80"
+
+volumes:
+  jadock-data:

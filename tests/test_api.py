@@ -1,0 +1,94 @@
+import pytest
+
+from jadock.api import check_csrf_header, ui_for_state
+
+H = {"X-Jadock": "1"}
+
+
+# --- state -> colour/button mapping -----------------------------------------------------
+def test_running_is_up_green_stop():
+    ui = ui_for_state("running")
+    assert (ui["status"], ui["colour"], ui["button"], ui["action"]) == ("UP", "green", "Stop", "stop")
+
+
+@pytest.mark.parametrize("state", ["exited", "created", "paused", "restarting", "dead", "removing", "weird", ""])
+def test_everything_else_is_down_red_start(state):
+    ui = ui_for_state(state)
+    assert (ui["status"], ui["colour"], ui["button"], ui["action"]) == ("DOWN", "red", "Start", "start")
+
+
+def test_static_page_uses_the_same_button_words_and_polls_every_3s():
+    from jadock.api import INDEX_HTML
+    assert "POLL_MS = 3000" in INDEX_HTML and "c.ui.button" in INDEX_HTML and "X-Jadock" in INDEX_HTML
+
+
+# --- X-Jadock header ----------------------------------------------------------------------
+@pytest.mark.parametrize("value,ok", [("1", True), (None, False), ("", False), ("0", False), ("true", False)])
+def test_check_csrf_header(value, ok):
+    assert check_csrf_header(value) is ok
+
+
+@pytest.mark.parametrize("action", ["start", "stop"])
+def test_post_without_header_is_403_and_touches_nothing(client, service, action):
+    r = client.post(f"/api/containers/web/{action}")
+    assert r.status_code == 403 and "X-Jadock" in r.json()["error"]
+    assert client.post(f"/api/containers/web/{action}", headers={"X-Jadock": "0"}).status_code == 403
+    assert service.calls == []
+
+
+def test_post_with_header_works_and_manual_stop_is_immediate(client, service):
+    assert client.post("/api/containers/web/stop", headers=H).json()["ok"] is True
+    assert service.calls[-1] == ("stop", "web", 0)  # timeout=0
+    assert client.post("/api/containers/db/start", headers=H).status_code == 200
+    assert service.calls[-1] == ("start", "db")
+
+
+def test_state_changing_endpoints_are_post_only(client):
+    r = client.get("/api/containers/web/stop", headers=H)
+    assert r.status_code == 405 and "error" in r.json()
+
+
+def test_stopping_jadock_itself_is_refused(client):
+    r = client.post("/api/containers/jadock/stop", headers=H)
+    assert r.status_code == 409 and "own container" in r.json()["error"]
+
+
+# --- read endpoints -------------------------------------------------------------------------
+def test_list_has_the_documented_fields(client):
+    data = client.get("/api/containers").json()
+    assert [c["name"] for c in data] == ["web", "db", "jadock"]
+    web, db, me = data
+    assert {"id", "name", "image", "state", "running", "is_self", "autostop", "protected"} <= web.keys()
+    assert web["running"] is True and web["autostop"] is True and web["protected"] is False
+    assert db["running"] is False and db["protected"] is True
+    assert me["is_self"] is True
+
+
+def test_healthz_and_index(client):
+    assert client.get("/healthz").json() == {"status": "ok"}
+    r = client.get("/")
+    assert r.status_code == 200 and "Jadock" in r.text
+    assert "frame-ancestors 'none'" in r.headers["content-security-policy"]
+
+
+def test_invalid_container_ref_is_a_json_error(client):
+    r = client.post("/api/containers/bad%20name/stop", headers=H)
+    assert r.status_code == 422 and "error" in r.json()
+
+
+def test_docker_error_message_is_passed_through(client, service):
+    import docker.errors
+
+    class Resp:
+        status_code = 409
+        reason = "Conflict"
+        url = "http://docker/containers/db/start"
+        content = b""
+        def json(self): return {"message": "container is paused"}
+
+    def boom(ref):
+        raise docker.errors.APIError("409 Client Error", response=Resp(), explanation="container is paused")
+
+    service.start = boom
+    r = client.post("/api/containers/db/start", headers=H)
+    assert r.status_code == 409 and r.json() == {"error": "container is paused"}

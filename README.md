@@ -1,2 +1,258 @@
-# jadock
-Mini Docker admin with auto-stop: start/stop containers from a simple web UI and let Jadock learn when they're idle and stop them to free resources.
+# Jadock
+
+One small container that gives you **a web page to start/stop any Docker container on the
+local host** and **a controller that stops idle containers automatically** (opt-in, per
+container), with a **learning function** that tightens the idle thresholds from observed
+behaviour.
+
+For laptops and small home servers running plain Docker / Compose. Not for Swarm or Kubernetes.
+
+> **MVP warning:** no authentication, raw `docker.sock`, plain HTTP. Read [Accepted MVP risks](#accepted-mvp-risks).
+
+## Quick start
+
+Get the project as the **zip** (or clone it) so the folder structure is preserved. The
+Python package folder `jadock/` must sit **next to** the `Dockerfile`; see
+[Project layout](#project-layout).
+
+```bash
+unzip jadock.zip && cd jadock
+
+# Files downloaded from a browser can end up private (mode 600), which the non-root
+# container user could not read. Make them readable:
+chmod -R u+rwX,go+rX .
+
+# Linux: let the non-root container user reach the socket
+export DOCKER_GID=$(stat -c '%g' /var/run/docker.sock)
+# Docker Desktop (macOS/Windows): export DOCKER_GID=0   (see Troubleshooting)
+
+docker compose up -d --build
+```
+
+Then browse to <http://127.0.0.1:8080>.
+
+The Compose file also starts `jadock-demo-web` (nginx, opted in with a 2-minute idle window).
+**Jadock starts in dry-run mode**: the controller only logs what it *would* stop
+(`docker logs -f jadock`). When you are happy with the log, set `JADOCK_DRY_RUN=false`:
+
+```bash
+JADOCK_DRY_RUN=false docker compose up -d
+```
+
+Multi-arch image: `docker buildx build --platform linux/amd64,linux/arm64 -t jadock:0.1.0 .`
+
+## Web page
+
+* Lists **all** containers (running or not), sorted by name, with name, image and state.
+* `running` = **UP** (green, button **Stop**). Anything else (exited, created, paused,
+  restarting, dead, ...) = **DOWN** (red, button **Start**).
+* The button is disabled while its request is in flight. The list refreshes every 3 s.
+* A Docker error is shown in a pop-up with Docker's own message (e.g. "port is already allocated").
+* Jadock never stops itself: its own row is shown with a disabled button.
+* Manual **Stop is immediate** (`timeout=0`, i.e. SIGKILL right away) because it is a user action.
+  The controller always stops gracefully.
+
+## Labels reference
+
+| Label | Default | Meaning |
+|---|---|---|
+| `jadock.autostop=true` | off | Opt in. Containers without it are never touched. |
+| `jadock.protect=true` | off | Never auto-stopped (even if `autostop` is also set). Manual stop still works. |
+| `jadock.idle_minutes` | `15` | Minutes of continuous quiet before the container is stopped (0.5 to 10080). |
+| `jadock.stop_timeout` | `10` | Seconds of graceful shutdown before SIGKILL (0 to 600). |
+| `jadock.cpu_ceiling` | `10` | CPU % of **one core** below which a sample counts as quiet. Also the hard upper limit for the learned threshold (0.1 to 100). |
+
+Invalid label values silently fall back to the defaults.
+
+## Environment variables
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `JADOCK_DRY_RUN` | `true` | Only log what would be stopped. |
+| `JADOCK_LEARNING` | `true` | Enable learned thresholds and feedback adjustments. Samples are recorded either way. |
+| `JADOCK_SAMPLE_INTERVAL` | `20` | Seconds between samples (5 to 300; 15 to 30 recommended). |
+| `JADOCK_MAX_GAP_SECONDS` | auto | A longer gap between two samples discards the interval. Auto = `max(3 x interval, 60)`. |
+| `JADOCK_GRACE_MINUTES` | `10` | After a start (UI, or any start event seen) the container is not auto-stopped for this long. |
+| `JADOCK_REQUIRE_LOW_IO` | `false` | Also require network and block I/O to be low for a sample to count as quiet. |
+| `JADOCK_NET_IDLE_BPS` | `10240` | Network ceiling in bytes/s (rx+tx), used when `REQUIRE_LOW_IO=true`. |
+| `JADOCK_BLOCK_IDLE_BPS` | `10240` | Block I/O ceiling in bytes/s (read+write). |
+| `JADOCK_LEARN_MIN_HOURS` | `24` | Hours of data before learned thresholds become active. |
+| `JADOCK_LEARN_MIN_SAMPLES` | `200` | Gated samples (1-minute aggregates) needed before they become active. |
+| `JADOCK_LEARN_PERCENTILE` | `95` | Percentile of quiet samples (90 to 95). |
+| `JADOCK_DB_PATH` | `/data/jadock.db` | SQLite file. |
+| `JADOCK_DOCKER_HOST` | `unix:///var/run/docker.sock` | Docker endpoint. |
+| `JADOCK_SELF_ID` | `$HOSTNAME` | Container id (prefix) or name of Jadock itself. Set it if you override `hostname:`. |
+| `JADOCK_HOST` / `JADOCK_PORT` | `0.0.0.0` / `8080` | Listen address inside the container. |
+| `JADOCK_LOG_LEVEL` | `INFO` | Python log level. Logs are JSON lines on stdout. |
+
+Invalid values (e.g. `JADOCK_DRY_RUN=ture`) stop Jadock at startup with a clear message.
+
+## API
+
+| Method and path | Notes |
+|---|---|
+| `GET /api/containers` | `id, name, image, state, running, is_self, autostop, protected`, plus `ui` (`status`, `colour`, `button`, `action`) so the UP/DOWN rule lives only on the server. |
+| `POST /api/containers/{id-or-name}/start` | Needs header `X-Jadock: 1`, otherwise `403`. |
+| `POST /api/containers/{id-or-name}/stop` | Same header rule. Immediate (`timeout=0`). `409` for Jadock itself. |
+| `GET /healthz` | `{"status": "ok"}` |
+
+Errors are always `{"error": "..."}`: `403` header, `404` unknown container, Docker 4xx passed
+through (e.g. `409`), `502` for Docker 5xx, `503` if the daemon is unreachable.
+
+## How auto-stop works
+
+Every `JADOCK_SAMPLE_INTERVAL` seconds, for each **running** container with `jadock.autostop=true`
+(not protected, not Jadock), Jadock reads `stats(stream=False)` and computes:
+
+* **CPU %** from the `cpu_stats` / `precpu_stats` deltas: `cpu_delta / system_delta x online_cpus x 100`.
+  **Unit: percent of ONE core** (100 = one core fully busy; a 4-core host can show 400).
+  Docker's `precpu_stats` is its own previous reading, so each value covers roughly one second.
+* **Network rx/tx and block read/write** as bytes/s from the delta between our own two samples.
+  A counter that goes backwards (container restarted) discards that interval.
+
+**Idle rule (default):** CPU **< ceiling (10 %)** for `idle_minutes` in a row. With
+`JADOCK_REQUIRE_LOW_IO=true`, network and block I/O must also stay under their limits. Then
+Jadock stops the container gracefully (`jadock.stop_timeout`) and logs the reason, e.g.
+`CPU 2.1% < 10% for 15 min`.
+
+* **Dry run** (default) logs `DRY-RUN: would stop container` and writes a `dry-run` audit row, at most once per idle window.
+* **Grace period:** after any start (UI, or a Docker `start` event) the container is left alone for `JADOCK_GRACE_MINUTES`.
+* **Timers** use `time.monotonic()`. On Linux that clock **pauses while the machine is suspended**, so a gap
+  is detected from whichever of the monotonic or wall clock jumped more. After a gap (laptop sleep/resume,
+  stalled host) the interval is discarded and every idle timer restarts from zero.
+
+## Learning function
+
+1. **Gate:** only samples with CPU below the ceiling, and only from quiet runs of at least **5 consecutive minutes** (held back, then released retroactively), are used.
+2. **Samples** are aggregated into 1-minute rows (mean CPU / net / block, max CPU) in SQLite, **from day one**, whether or not learning is active.
+3. **Key:** compose project + service (`compose:proj/service`), else container name + image.
+4. **Threshold** = 95th percentile (configurable 90 to 95) of the last 2000 gated rows + a margin (0.5 points CPU, 1 KiB/s I/O), clamped to **[0.5 %, ceiling]**. It can only move **down** from the ceiling.
+5. **Smoothing:** an EWMA with a 24 h half-life, updated at most hourly, so the threshold moves at most half-way to its target per day.
+6. **Activation:** only after `JADOCK_LEARN_MIN_HOURS` (24 h) **and** `JADOCK_LEARN_MIN_SAMPLES` (200) gated rows. Before that the fixed defaults apply.
+7. **Feedback:** a container started within **5 minutes** of an automatic stop (by you, or any Docker start event) is a false positive. It is logged and stored, the idle window is multiplied by 1.5 (max x4) and the thresholds by 0.7 (min x0.25), always still inside the clamps.
+
+## Persistence
+
+SQLite at `/data/jadock.db` (named volume `jadock-data`): `samples`, `learned`, `audit_log`
+(every start/stop with source `ui|controller|dry-run` and reason), `feedback_events` and a
+`schema_version` table (migrations live in `jadock/storage.py`).
+
+```bash
+docker compose exec jadock python -c "import sqlite3;[print(r) for r in sqlite3.connect('/data/jadock.db').execute('select datetime(ts,\'unixepoch\'),container_name,action,source,reason from audit_log order by id desc limit 20')]"
+```
+
+## Accepted MVP risks
+
+* **No authentication.** Anyone who can reach the port can start and stop every container.
+* **Raw `docker.sock` is mounted** (read-write). Access to it is **root-equivalent on the host**; a bug in Jadock or a malicious request could be used to take over the machine.
+* **Plain HTTP.** Traffic is not encrypted.
+* **Localhost only by design.** Compose publishes `127.0.0.1:8080:8080`. Changing it to `8080:8080` or a LAN address is an **explicit opt-in and unsafe without authentication**; do not do it on an untrusted network.
+* The only protections are: the localhost-only port binding, POST-only state changes that require the custom `X-Jadock: 1` header (basic CSRF protection), a restrictive Content-Security-Policy, and a container running as non-root with a read-only root filesystem and all capabilities dropped.
+* **Not covered:** DNS rebinding against the localhost port (a Host-header allow-list is on the roadmap), and any malicious process already running on your machine.
+
+## Assumptions made (where the brief was ambiguous)
+
+* A **gated sample** is a 1-minute aggregate; the "200 samples" minimum therefore means about 200 quiet minutes.
+* Feedback adjustments (idle-window and threshold scaling) apply only when `JADOCK_LEARNING=true`; false positives are always recorded.
+* A false positive is any start event within 5 minutes after an automatic stop, not only UI clicks. Dry-run never counts.
+* `protect` wins over `autostop`; protected containers are not sampled at all.
+* Learned I/O thresholds use the same method as CPU, with their own floor (1 KiB/s) and ceiling (the env limits).
+* `GET /api/containers` carries one extra field, `ui`, beyond the requested list.
+* Jadock identifies itself by its container id via `HOSTNAME`; an overridden `hostname:` is handled via `JADOCK_SELF_ID` or by name.
+
+## Project layout
+
+The build copies the `jadock/` package folder, so it has to be a **subfolder** of the project
+(a flat folder with `api.py`, `config.py`, ... next to the `Dockerfile` will not build).
+
+```
+jadock/
+  jadock/            api.py  docker_client.py  controller.py  idle.py  learning.py
+                     metrics.py  storage.py  config.py  logs.py  main.py  static/index.html
+  tests/             pytest suite (CPU %, idle traces incl. sleep/resume, learning, mapping, header check)
+  Dockerfile  docker-compose.yml  requirements.txt  requirements-dev.txt
+```
+
+## Development
+
+```bash
+python3.12 -m venv .venv && . .venv/bin/activate
+pip install -r requirements-dev.txt
+pytest
+JADOCK_DB_PATH=./jadock.db python -m jadock     # needs access to a Docker socket
+```
+
+## Troubleshooting
+
+* **Build fails with `COPY jadock ./jadock` ... `"/jadock": not found`:** the package folder is
+  missing. The project files were probably saved flat (all `.py` files next to the `Dockerfile`),
+  e.g. downloaded one by one. Unpack the zip instead, or create `jadock/` (with `__init__.py`)
+  and `jadock/static/`, and move the `.py` files into `jadock/` and `index.html` into `jadock/static/`.
+  Check with `ls jadock/__init__.py jadock/api.py jadock/static/index.html`.
+* **Container restarts at once with `PermissionError` on a `.py` file:** the source files were mode
+  600 (private) and the non-root user `jadock` cannot read them. Run `chmod -R u+rwX,go+rX .`
+  and rebuild (`docker compose up -d --build`). The Dockerfile also runs `chmod -R a+rX /app`
+  after copying, which covers this.
+* **Banner "Cannot talk to Docker ... Permission denied":** the container user cannot read the
+  socket. Set `DOCKER_GID` to the socket's group (`stat -c '%g' /var/run/docker.sock`) and run
+  `docker compose up -d` again. On Docker Desktop use `DOCKER_GID=0`, or uncomment `user: "0:0"`
+  in the Compose file.
+* **Jadock shows up with an enabled Stop button:** it could not identify itself. Set `JADOCK_SELF_ID` to the container name.
+* **Nothing is ever stopped:** you are still in dry-run mode (default). Check `docker logs jadock`.
+* **Check it is healthy:** `docker compose ps`, `docker logs jadock --tail 20`, `curl -s http://127.0.0.1:8080/healthz`.
+
+## Roadmap (out of scope for the MVP)
+
+Authentication, socket proxy, HTTPS, automatic wake-up proxy for HTTP apps, dependency-aware
+start/stop, per-hour baselines, multi-host support, notifications. Also: Host-header allow-list,
+decay for false-positive penalties, CPU averaged over the whole sampling interval.
+
+
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
+
+## License
+
+Jadock is free software, released under the
+**[GNU Affero General Public License v3.0](LICENSE)** (AGPL-3.0-only).
+
+Copyright (C) 2026 Jan Affolter
+
+In short:
+
+* You may use, study, modify and share Jadock, including for commercial purposes, as long as
+  you comply with the AGPL-3.0.
+* If you distribute Jadock, or a modified version of it, you must provide the complete
+  corresponding source code under the same license.
+* **Network clause (section 13):** if you modify Jadock and let other people interact with
+  your modified version over a network, you must offer those users the source code of
+  your modified version.
+* Using Jadock unmodified on your own machine or server, for yourself or your team, requires
+  nothing more than keeping the license notice.
+
+This summary is not legal advice. The full text in [LICENSE](LICENSE) is what applies.
+
+### Commercial license
+
+If the AGPL-3.0 does not fit your use case, for example because you want to embed Jadock in a
+proprietary product or service without publishing your source code, a **commercial
+license** is available.
+
+Contact: **[jan.affolter@gmail.com](mailto:jan.affolter@gmail.com)**
+
+### Contributing
+
+Contributions are welcome. Because Jadock is offered under both the AGPL-3.0 and a
+commercial license, contributors are asked to agree to a short **Contributor License
+Agreement (CLA)** before a pull request can be merged. It lets the maintainer keep offering
+both licenses. See [CONTRIBUTING.md](CONTRIBUTING.md) for details.
+
+### Third-party software
+
+Jadock depends on open source libraries (see `requirements.txt`), each under its own
+license. Their licenses are not changed by Jadock's license.
+
+### Warranty
+
+Jadock is provided **"as is"**, without warranty of any kind. In particular, it can stop
+containers, and a manual stop is immediate (SIGKILL), which may cause data loss. Read
+[Accepted MVP risks](#accepted-mvp-risks) before use.

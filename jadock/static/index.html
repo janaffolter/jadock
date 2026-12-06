@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jadock</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f8a4c'/%3E%3Cpath d='M9 17h14M9 11h14M9 23h8' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #eef1ec;
+    --panel: #ffffff;
+    --ink: #1c2420;
+    --muted: #66726b;
+    --line: #dde3dc;
+    --up: #1f8a4c;
+    --up-soft: #e3f3e9;
+    --down: #bf3a2e;
+    --down-soft: #fbe7e4;
+    --btn: #1c2420;
+    --btn-ink: #ffffff;
+    --btn-off: #aab4ad;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121815;
+      --panel: #1a221e;
+      --ink: #e6ece7;
+      --muted: #93a098;
+      --line: #2a352f;
+      --up: #4cc27f;
+      --up-soft: #1b3326;
+      --down: #f07a6c;
+      --down-soft: #3a1f1c;
+      --btn: #e6ece7;
+      --btn-ink: #121815;
+      --btn-off: #4a574f;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); }
+  body {
+    margin: 0;
+    color: var(--ink);
+    font: 15px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 16px 64px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+  h1 { margin: 0; font-size: 28px; letter-spacing: -0.02em; font-weight: 700; }
+  .sub { color: var(--muted); font-size: 13px; }
+  #banner {
+    margin: 0 0 16px; padding: 10px 14px; border-radius: 8px;
+    background: var(--down-soft); color: var(--down); font-weight: 600;
+  }
+  ul { list-style: none; margin: 0; padding: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .row {
+    display: grid; grid-template-columns: 6px 1fr auto auto; align-items: center; gap: 16px;
+    padding: 12px 16px 12px 0; border-top: 1px solid var(--line);
+  }
+  .row:first-child { border-top: 0; }
+  .bar { align-self: stretch; }
+  .green .bar { background: var(--up); }
+  .red .bar { background: var(--down); }
+  .name { font-weight: 650; overflow-wrap: anywhere; }
+  .image { color: var(--muted); font: 12.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+  .tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+  .tag { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 0 8px; }
+  .status { min-width: 92px; text-align: center; font-weight: 650; font-size: 13px; padding: 3px 10px; border-radius: 99px; }
+  .green .status { color: var(--up); background: var(--up-soft); }
+  .red .status { color: var(--down); background: var(--down-soft); }
+  button {
+    min-width: 84px; padding: 7px 14px; border: 0; border-radius: 7px; cursor: pointer;
+    background: var(--btn); color: var(--btn-ink); font: inherit; font-weight: 600;
+  }
+  button:disabled { background: var(--btn-off); cursor: not-allowed; }
+  button:focus-visible, dialog button:focus-visible { outline: 3px solid var(--up); outline-offset: 2px; }
+  .empty { padding: 28px 16px; color: var(--muted); text-align: center; }
+  dialog { max-width: 520px; width: calc(100% - 32px); border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); padding: 20px; }
+  dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
+  dialog h2 { margin: 0 0 8px; font-size: 18px; }
+  dialog pre { margin: 0 0 16px; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; color: var(--down); }
+  @media (max-width: 560px) {
+    .row { grid-template-columns: 6px 1fr auto; row-gap: 8px; }
+    .status { grid-column: 2; justify-self: start; }
+    .row button { grid-column: 3; grid-row: 1; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Jadock</h1>
+    <span class="sub" id="updated">Loading containers…</span>
+  </header>
+  <div id="banner" role="alert" hidden></div>
+  <ul id="list" aria-live="polite"></ul>
+  <div class="empty" id="empty" hidden>No containers found on this host.</div>
+</main>
+
+<dialog id="error-dialog" aria-labelledby="error-title">
+  <h2 id="error-title">Docker returned an error</h2>
+  <pre id="error-message"></pre>
+  <button type="button" id="error-close">Close</button>
+</dialog>
+
+<script>
+(() => {
+  "use strict";
+  const POLL_MS = 3000;
+  const listEl = document.getElementById("list");
+  const emptyEl = document.getElementById("empty");
+  const bannerEl = document.getElementById("banner");
+  const updatedEl = document.getElementById("updated");
+  const dialog = document.getElementById("error-dialog");
+  const dialogTitle = document.getElementById("error-title");
+  const dialogMessage = document.getElementById("error-message");
+
+  let containers = [];
+  let loading = false;
+  const inFlight = new Set(); // container ids with a request in progress
+
+  document.getElementById("error-close").addEventListener("click", () => dialog.close());
+
+  async function request(path, method = "GET") {
+    const options = { method, headers: {} };
+    if (method !== "GET") options.headers["X-Jadock"] = "1"; // required by the API (CSRF protection)
+    const response = await fetch(path, options);
+    let body = null;
+    try { body = await response.json(); } catch (_) { /* not JSON */ }
+    if (!response.ok) throw new Error((body && body.error) || "HTTP " + response.status);
+    return body;
+  }
+
+  function showError(title, message) {
+    dialogTitle.textContent = title;
+    dialogMessage.textContent = message;
+    if (!dialog.open) dialog.showModal();
+  }
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function rowFor(c) {
+    const busy = inFlight.has(c.id);
+    const row = el("li", "row " + c.ui.colour); // green = running (UP), red = anything else (DOWN)
+    row.appendChild(el("span", "bar"));
+
+    const info = el("div");
+    info.appendChild(el("div", "name", c.name));
+    info.appendChild(el("div", "image", c.image));
+    const tags = el("div", "tags");
+    if (c.is_self) tags.appendChild(el("span", "tag", "this is Jadock"));
+    if (c.autostop) tags.appendChild(el("span", "tag", "auto-stop"));
+    if (c.protected) tags.appendChild(el("span", "tag", "protected"));
+    if (tags.childNodes.length) info.appendChild(tags);
+    row.appendChild(info);
+
+    row.appendChild(el("span", "status", c.state));
+
+    const button = el("button", "", busy ? "Working…" : c.ui.button);
+    button.type = "button";
+    button.disabled = busy || c.is_self; // Jadock never stops itself
+    if (c.is_self) button.title = "Jadock cannot stop its own container";
+    button.addEventListener("click", () => act(c));
+    row.appendChild(button);
+    return row;
+  }
+
+  function render() {
+    listEl.replaceChildren(...containers.map(rowFor));
+    emptyEl.hidden = containers.length > 0;
+  }
+
+  async function act(c) {
+    if (inFlight.has(c.id)) return;
+    inFlight.add(c.id);
+    render();
+    try {
+      await request("/api/containers/" + encodeURIComponent(c.id) + "/" + c.ui.action, "POST");
+    } catch (err) {
+      showError("Could not " + c.ui.action + " " + c.name, err.message);
+    } finally {
+      inFlight.delete(c.id);
+      await refresh();
+    }
+  }
+
+  async function refresh() {
+    if (loading) return;
+    loading = true;
+    try {
+      containers = await request("/api/containers");
+      bannerEl.hidden = true;
+      updatedEl.textContent = "Updated " + new Date().toLocaleTimeString();
+    } catch (err) {
+      bannerEl.textContent = "Cannot load containers: " + err.message;
+      bannerEl.hidden = false;
+    } finally {
+      loading = false;
+      render();
+    }
+  }
+
+  setInterval(() => { if (!document.hidden) refresh(); }, POLL_MS);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+  refresh();
+})();
+</script>
+</body>
+</html>
