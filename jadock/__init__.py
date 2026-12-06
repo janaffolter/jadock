@@ -1,3 +1,3 @@
 """Jadock: start/stop Docker containers from a web page, and stop idle ones automatically."""
 
-__version__ = "0.1.1"
+__version__ = "0.1.2"

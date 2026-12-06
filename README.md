@@ -1,9 +1,10 @@
+<p align="center"><img src="assets/jadock-logo.jpeg" alt="Jadock: Mini Docker Admin / Idle Optimizer" width="520"></p>
+
 # Jadock
 
-One small container that gives you **a web page to start/stop any Docker container on the
-local host** and **a controller that stops idle containers automatically** (opt-in, per
-container), with a **learning function** that tightens the idle thresholds from observed
-behaviour.
+**Jadock** is a mini Docker admin with an idle-aware optimizer: one small container with a web
+page to start or stop any container, plus a controller that learns when your apps are idle
+and stops them for you, so your laptop or home server only runs what you actually use.
 
 For laptops and small home servers running plain Docker / Compose. Not for Swarm or Kubernetes.
 
@@ -16,7 +17,7 @@ change. The same two commands install it the first time and update it later:
 
 ```bash
 cd ~/GitHub                                   # the folder that CONTAINS (or will contain) jadock/
-unzip -o ~/Downloads/jadock-0.1.1.zip         # overwrites the project files in jadock/
+unzip -o ~/Downloads/jadock-0.1.2.zip         # overwrites the project files in jadock/
 bash jadock/redeploy.sh                       # rebuilds and replaces the containers
 ```
 
@@ -39,23 +40,28 @@ The Compose file also starts `jadock-demo-web` (nginx, opted in with a 2-minute 
 JADOCK_DRY_RUN=false docker compose up -d
 ```
 
-Multi-arch image: `docker buildx build --platform linux/amd64,linux/arm64 -t jadock:0.1.1 .`
+Multi-arch image: `docker buildx build --platform linux/amd64,linux/arm64 -t jadock:0.1.2 .`
 
 ## Web page
 
+A Headlamp-style console in the colours of the Jadock logo (near-black navy, mint, cyan):
+
+* **Sidebar:** logo and the containers views **All / Running / Stopped / Auto-stop**, each with a live count.
+* **Top bar:** page title, a **filter box** (name or image), the **Cards / List** switch and a
+  **dark / light** theme toggle. Cards, list and theme are remembered in your browser; dark is the default.
 * Lists **all** containers (running or not) with name, image and state. **Running containers come first,
   then the stopped ones; each group is in alphanumeric order** (case-insensitive, numbers in natural order: `web2` before `web10`).
-* **Two layouts:** **Cards** (default) or **List**. Switch with the toggle in the header; the choice is remembered in your browser.
-* `running` = **UP** (green, button **Stop**). Anything else (exited, created, paused,
-  restarting, dead, ...) = **DOWN** (red, button **Start**).
-* **Open links:** a running container that publishes ports shows an **Open :8081** link (one per
-  published TCP port) that opens the app in a new tab, so you can connect right after starting it.
-  See [Open links](#open-links).
+* `running` = **UP** (mint dot, button **Stop**). Anything else (exited, created, paused,
+  restarting, dead, ...) = **DOWN** (red dot, button **Start**).
+* **Open links:** a running container that publishes ports shows an **Open :8081** chip (one per
+  published TCP port) that opens the app in a new tab. See [Open links](#open-links).
 * The button is disabled while its request is in flight. The list refreshes every 3 s.
 * A Docker error is shown in a pop-up with Docker's own message (e.g. "port is already allocated").
 * Jadock never stops itself: its own row is shown with a disabled button. It does show its **own Open link**, so the main URL is always one click away, even though Jadock is protected.
 * Manual **Stop is immediate** (`timeout=0`, i.e. SIGKILL right away) because it is a user action.
   The controller always stops gracefully.
+* Small screens: the sidebar becomes a scrolling strip and rows stack like cards.
+* The page is one static HTML file with no external resources: the logo is embedded, so it works offline.
 
 ### Open links
 
@@ -113,7 +119,7 @@ Invalid values (e.g. `JADOCK_DRY_RUN=ture`) stop Jadock at startup with a clear 
 | `GET /api/containers` | `id, name, image, state, running, is_self, autostop, protected`, plus `ui` (`status`, `colour`, `button`, `action`) so the UP/DOWN rule lives only on the server, and `links` (list of `{label, url}`; `url` may contain a `{host}` placeholder; empty unless the container is running). |
 | `POST /api/containers/{id-or-name}/start` | Needs header `X-Jadock: 1`, otherwise `403`. |
 | `POST /api/containers/{id-or-name}/stop` | Same header rule. Immediate (`timeout=0`). `409` for Jadock itself. |
-| `GET /healthz` | `{"status": "ok", "version": "0.1.1"}` |
+| `GET /healthz` | `{"status": "ok", "version": "0.1.2"}` |
 
 Errors are always `{"error": "..."}`: `403` header, `404` unknown container, Docker 4xx passed
 through (e.g. `409`), `502` for Docker 5xx, `503` if the daemon is unreachable.
@@ -189,6 +195,7 @@ The build copies the `jadock/` package folder, so it has to be a **subfolder** o
 
 ```
 jadock/
+  assets/            jadock-logo.jpeg (original)  jadock-emblem.png (transparent emblem)
   jadock/            api.py  docker_client.py  controller.py  idle.py  learning.py  links.py
                      metrics.py  storage.py  config.py  logs.py  main.py  static/index.html
   tests/             pytest suite (CPU %, idle traces incl. sleep/resume, learning, mapping, header check)

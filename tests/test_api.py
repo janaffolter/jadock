@@ -114,3 +114,14 @@ def test_natural_key_is_case_insensitive_and_numeric_aware():
     assert natural_key("web2") < natural_key("web10") < natural_key("Xylo")
     assert natural_key("Apple") < natural_key("banana")
     assert natural_key("1app") < natural_key("app")  # digits-first names do not crash the comparison
+
+
+# --- page: Headlamp-style layout with the Jadock logo ----------------------------------------------
+def test_page_has_logo_sidebar_filters_search_and_theme_toggle():
+    from jadock.api import INDEX_HTML
+    assert INDEX_HTML.count("data:image/png;base64,") >= 2  # embedded emblem + favicon (CSP allows img-src data:)
+    for marker in ('data-filter="all"', 'data-filter="running"', 'data-filter="stopped"', 'data-filter="autostop"',
+                   'id="search"', 'id="theme-btn"', "Mini Docker Admin / Idle Optimizer"):
+        assert marker in INDEX_HTML, marker
+    assert "http://" not in INDEX_HTML.replace("http://www.w3.org/2000/svg", "")  # no external resources
+    assert "https://" not in INDEX_HTML

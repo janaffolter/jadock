@@ -1,4 +1,6 @@
 tests
+assets
+redeploy.sh
 .git
 .gitignore
 __pycache__
