@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/jadock-logo.jpeg" alt="Jadock: Mini Docker Admin / Idle Optimizer" width="520"></p>
+<p align="center"><img src="logos/jadock-logo-wbg.jpeg" alt="Jadock: Mini Docker Admin / Idle Optimizer" width="520"></p>
 
 # Jadock
 
