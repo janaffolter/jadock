@@ -7,83 +7,74 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f8a4c'/%3E%3Cpath d='M9 17h14M9 11h14M9 23h8' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
   :root {
-    --bg: #eef1ec;
-    --panel: #ffffff;
-    --ink: #1c2420;
-    --muted: #66726b;
-    --line: #dde3dc;
-    --up: #1f8a4c;
-    --up-soft: #e3f3e9;
-    --down: #bf3a2e;
-    --down-soft: #fbe7e4;
-    --btn: #1c2420;
-    --btn-ink: #ffffff;
-    --btn-off: #aab4ad;
+    --bg: #eef1ec; --panel: #ffffff; --ink: #1c2420; --muted: #66726b; --line: #dde3dc;
+    --up: #1f8a4c; --up-soft: #e3f3e9; --down: #bf3a2e; --down-soft: #fbe7e4;
+    --btn: #1c2420; --btn-ink: #ffffff; --btn-off: #aab4ad;
     color-scheme: light;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #121815;
-      --panel: #1a221e;
-      --ink: #e6ece7;
-      --muted: #93a098;
-      --line: #2a352f;
-      --up: #4cc27f;
-      --up-soft: #1b3326;
-      --down: #f07a6c;
-      --down-soft: #3a1f1c;
-      --btn: #e6ece7;
-      --btn-ink: #121815;
-      --btn-off: #4a574f;
+      --bg: #121815; --panel: #1a221e; --ink: #e6ece7; --muted: #93a098; --line: #2a352f;
+      --up: #4cc27f; --up-soft: #1b3326; --down: #f07a6c; --down-soft: #3a1f1c;
+      --btn: #e6ece7; --btn-ink: #121815; --btn-off: #4a574f;
       color-scheme: dark;
     }
   }
   * { box-sizing: border-box; }
   html { background: var(--bg); }
-  body {
-    margin: 0;
-    color: var(--ink);
-    font: 15px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  }
-  main { max-width: 860px; margin: 0 auto; padding: 32px 16px 64px; }
-  header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+  body { margin: 0; color: var(--ink); font: 15px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 32px 16px 64px; }
+  header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 16px; margin-bottom: 20px; }
   h1 { margin: 0; font-size: 28px; letter-spacing: -0.02em; font-weight: 700; }
+  .tools { display: flex; align-items: center; gap: 14px; }
   .sub { color: var(--muted); font-size: 13px; }
-  #banner {
-    margin: 0 0 16px; padding: 10px 14px; border-radius: 8px;
-    background: var(--down-soft); color: var(--down); font-weight: 600;
-  }
-  ul { list-style: none; margin: 0; padding: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-  .row {
-    display: grid; grid-template-columns: 6px 1fr auto auto; align-items: center; gap: 16px;
-    padding: 12px 16px 12px 0; border-top: 1px solid var(--line);
-  }
-  .row:first-child { border-top: 0; }
-  .bar { align-self: stretch; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); }
+  .seg button { border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; padding: 5px 12px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+  .seg button:focus-visible, .act:focus-visible, a.link:focus-visible, #error-close:focus-visible { outline: 3px solid var(--up); outline-offset: 2px; }
+  #banner { margin: 0 0 16px; padding: 10px 14px; border-radius: 8px; background: var(--down-soft); color: var(--down); font-weight: 600; }
+
+  #list { list-style: none; margin: 0; padding: 0; }
+  .item { position: relative; }
   .green .bar { background: var(--up); }
   .red .bar { background: var(--down); }
   .name { font-weight: 650; overflow-wrap: anywhere; }
   .image { color: var(--muted); font: 12.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
-  .tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+  .tags, .links { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
   .tag { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 0 8px; }
+  a.link { font-size: 12.5px; font-weight: 600; color: var(--up); text-decoration: none; border: 1px solid var(--up); border-radius: 99px; padding: 1px 10px; }
+  a.link:hover { background: var(--up-soft); }
   .status { min-width: 92px; text-align: center; font-weight: 650; font-size: 13px; padding: 3px 10px; border-radius: 99px; }
   .green .status { color: var(--up); background: var(--up-soft); }
   .red .status { color: var(--down); background: var(--down-soft); }
-  button {
-    min-width: 84px; padding: 7px 14px; border: 0; border-radius: 7px; cursor: pointer;
-    background: var(--btn); color: var(--btn-ink); font: inherit; font-weight: 600;
-  }
-  button:disabled { background: var(--btn-off); cursor: not-allowed; }
-  button:focus-visible, dialog button:focus-visible { outline: 3px solid var(--up); outline-offset: 2px; }
+  .act { min-width: 84px; padding: 7px 14px; border: 0; border-radius: 7px; cursor: pointer; background: var(--btn); color: var(--btn-ink); font: inherit; font-weight: 600; }
+  .act:disabled { background: var(--btn-off); cursor: not-allowed; }
+
+  /* list view */
+  #list.list { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .list .item { display: grid; grid-template-columns: 6px 1fr auto auto; align-items: center; gap: 16px; padding: 12px 16px 12px 0; }
+  .list .item + .item { border-top: 1px solid var(--line); }
+  .list .bar { align-self: stretch; }
+  .list .foot { display: contents; }
+
+  /* cards view */
+  #list.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+  .cards .item { display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .cards .bar { height: 6px; }
+  .cards .info { flex: 1; padding: 14px 16px 4px; }
+  .cards .name { font-size: 16px; }
+  .cards .foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px 16px; }
+
+  .version { margin-top: 24px; text-align: center; }
   .empty { padding: 28px 16px; color: var(--muted); text-align: center; }
   dialog { max-width: 520px; width: calc(100% - 32px); border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--ink); padding: 20px; }
   dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
   dialog h2 { margin: 0 0 8px; font-size: 18px; }
   dialog pre { margin: 0 0 16px; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; color: var(--down); }
+  #error-close { padding: 7px 14px; border: 0; border-radius: 7px; cursor: pointer; background: var(--btn); color: var(--btn-ink); font: inherit; font-weight: 600; }
   @media (max-width: 560px) {
-    .row { grid-template-columns: 6px 1fr auto; row-gap: 8px; }
-    .status { grid-column: 2; justify-self: start; }
-    .row button { grid-column: 3; grid-row: 1; }
+    .list .item { grid-template-columns: 6px 1fr; row-gap: 10px; }
+    .list .foot { display: flex; grid-column: 2; align-items: center; justify-content: space-between; gap: 10px; }
   }
 </style>
 </head>
@@ -91,11 +82,18 @@
 <main>
   <header>
     <h1>Jadock</h1>
-    <span class="sub" id="updated">Loading containers…</span>
+    <div class="tools">
+      <span class="sub" id="updated">Loading containers…</span>
+      <div class="seg" role="group" aria-label="Layout">
+        <button type="button" id="view-cards" aria-pressed="true">Cards</button>
+        <button type="button" id="view-list" aria-pressed="false">List</button>
+      </div>
+    </div>
   </header>
   <div id="banner" role="alert" hidden></div>
-  <ul id="list" aria-live="polite"></ul>
+  <ul id="list" class="cards" aria-live="polite"></ul>
   <div class="empty" id="empty" hidden>No containers found on this host.</div>
+  <footer class="sub version">Jadock __VERSION__</footer>
 </main>
 
 <dialog id="error-dialog" aria-labelledby="error-title">
@@ -108,6 +106,7 @@
 (() => {
   "use strict";
   const POLL_MS = 3000;
+  const VIEW_KEY = "jadock.view";
   const listEl = document.getElementById("list");
   const emptyEl = document.getElementById("empty");
   const bannerEl = document.getElementById("banner");
@@ -115,11 +114,23 @@
   const dialog = document.getElementById("error-dialog");
   const dialogTitle = document.getElementById("error-title");
   const dialogMessage = document.getElementById("error-message");
+  const viewButtons = { cards: document.getElementById("view-cards"), list: document.getElementById("view-list") };
 
   let containers = [];
   let loading = false;
+  let view = "cards";
   const inFlight = new Set(); // container ids with a request in progress
 
+  try { if (localStorage.getItem(VIEW_KEY) === "list") view = "list"; } catch (_) { /* storage unavailable */ }
+
+  function applyView(next) {
+    view = next;
+    listEl.className = view;
+    for (const [name, button] of Object.entries(viewButtons)) button.setAttribute("aria-pressed", String(name === view));
+    try { localStorage.setItem(VIEW_KEY, view); } catch (_) { /* ignore */ }
+  }
+  viewButtons.cards.addEventListener("click", () => applyView("cards"));
+  viewButtons.list.addEventListener("click", () => applyView("list"));
   document.getElementById("error-close").addEventListener("click", () => dialog.close());
 
   async function request(path, method = "GET") {
@@ -145,12 +156,23 @@
     return node;
   }
 
-  function rowFor(c) {
-    const busy = inFlight.has(c.id);
-    const row = el("li", "row " + c.ui.colour); // green = running (UP), red = anything else (DOWN)
-    row.appendChild(el("span", "bar"));
+  function linkFor(link) {
+    // The server sends http(s) URLs with an optional {host} placeholder: use the host you reached Jadock on.
+    const url = link.url.replace("{host}", location.hostname);
+    const a = el("a", "link", link.label === "Open" ? "Open" : "Open " + link.label);
+    a.href = url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    a.title = url;
+    return a;
+  }
 
-    const info = el("div");
+  function itemFor(c) {
+    const busy = inFlight.has(c.id);
+    const item = el("li", "item " + c.ui.colour); // green = running (UP), red = anything else (DOWN)
+    item.appendChild(el("span", "bar"));
+
+    const info = el("div", "info");
     info.appendChild(el("div", "name", c.name));
     info.appendChild(el("div", "image", c.image));
     const tags = el("div", "tags");
@@ -158,21 +180,27 @@
     if (c.autostop) tags.appendChild(el("span", "tag", "auto-stop"));
     if (c.protected) tags.appendChild(el("span", "tag", "protected"));
     if (tags.childNodes.length) info.appendChild(tags);
-    row.appendChild(info);
+    if (c.links && c.links.length) {
+      const links = el("div", "links");
+      for (const link of c.links) links.appendChild(linkFor(link));
+      info.appendChild(links);
+    }
+    item.appendChild(info);
 
-    row.appendChild(el("span", "status", c.state));
-
-    const button = el("button", "", busy ? "Working…" : c.ui.button);
+    const foot = el("div", "foot");
+    foot.appendChild(el("span", "status", c.state));
+    const button = el("button", "act", busy ? "Working…" : c.ui.button);
     button.type = "button";
     button.disabled = busy || c.is_self; // Jadock never stops itself
     if (c.is_self) button.title = "Jadock cannot stop its own container";
     button.addEventListener("click", () => act(c));
-    row.appendChild(button);
-    return row;
+    foot.appendChild(button);
+    item.appendChild(foot);
+    return item;
   }
 
   function render() {
-    listEl.replaceChildren(...containers.map(rowFor));
+    listEl.replaceChildren(...containers.map(itemFor));
     emptyEl.hidden = containers.length > 0;
   }
 
@@ -206,6 +234,7 @@
     }
   }
 
+  applyView(view);
   setInterval(() => { if (!document.hidden) refresh(); }, POLL_MS);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
   refresh();

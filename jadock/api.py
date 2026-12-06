@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Protocol
@@ -14,15 +15,17 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from . import __version__
 from .config import Settings
 from .controller import Controller
 from .docker_client import ContainerInfo, ContainerRef, JadockError, is_running
+from .links import build_links
 from .storage import Storage
 
 log = logging.getLogger(__name__)
 
 CSRF_HEADER = "X-Jadock"
-INDEX_HTML = (Path(__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
+INDEX_HTML = (Path(__file__).parent / "static" / "index.html").read_text(encoding="utf-8").replace("__VERSION__", __version__)
 CONTAINER_REF = r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"  # container id or name
 SECURITY_HEADERS = {
     "Cache-Control": "no-store",
@@ -57,6 +60,19 @@ def ui_for_state(state: str) -> dict[str, str]:
     return {"status": "DOWN", "colour": "red", "button": "Start", "action": "start"}
 
 
+_DIGITS = re.compile(r"(\d+)")
+
+
+def natural_key(name: str) -> list[object]:
+    """Alphanumeric ordering that is case-insensitive and numeric-aware: web2 < web10."""
+    return [int(part) if part.isdigit() else part for part in _DIGITS.split(name.lower())]
+
+
+def display_order(containers: list[ContainerInfo]) -> list[ContainerInfo]:
+    """Running containers first, then the others; each group in alphanumeric order of the name."""
+    return sorted(containers, key=lambda c: (not c.running, natural_key(c.name), c.name))
+
+
 def serialize(c: ContainerInfo) -> dict[str, Any]:
     return {
         "id": c.id,
@@ -68,6 +84,9 @@ def serialize(c: ContainerInfo) -> dict[str, Any]:
         "autostop": c.policy.autostop,
         "protected": c.policy.protect,
         "ui": ui_for_state(c.state),  # extra field: keeps all UP/DOWN logic server-side
+        # extra field: "Open" links for running containers, Jadock itself included
+        # ({host} is filled in by the browser)
+        "links": build_links(c.ports, c.labels) if c.running else [],
     }
 
 
@@ -97,7 +116,7 @@ def create_app(
                 await asyncio.to_thread(close)
             storage.close()
 
-    app = FastAPI(title="Jadock", version="0.1.0", lifespan=lifespan,
+    app = FastAPI(title="Jadock", version=__version__, lifespan=lifespan,
                   docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.middleware("http")
@@ -148,12 +167,12 @@ def create_app(
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:
-        return {"status": "ok"}
+        return {"status": "ok", "version": __version__}
 
     @app.get("/api/containers")
     async def list_containers() -> list[dict[str, Any]]:
         containers = await asyncio.to_thread(service.list_containers)
-        return [serialize(c) for c in containers]
+        return [serialize(c) for c in display_order(containers)]
 
     def perform(action: str, ref: str) -> ContainerRef:
         """Blocking: runs in a worker thread."""

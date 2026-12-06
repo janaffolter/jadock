@@ -12,6 +12,7 @@ LABEL_PROTECT = "jadock.protect"
 LABEL_IDLE_MINUTES = "jadock.idle_minutes"
 LABEL_STOP_TIMEOUT = "jadock.stop_timeout"
 LABEL_CPU_CEILING = "jadock.cpu_ceiling"
+LABEL_URL = "jadock.url"
 COMPOSE_PROJECT_LABEL = "com.docker.compose.project"
 COMPOSE_SERVICE_LABEL = "com.docker.compose.service"
 
