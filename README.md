@@ -1,9 +1,8 @@
 # Jadock
 
-One small container that gives you **a web page to start/stop any Docker container on the
-local host** and **a controller that stops idle containers automatically** (opt-in, per
-container), with a **learning function** that tightens the idle thresholds from observed
-behaviour.
+**Jadock** is a mini Docker admin with an idle-aware optimizer: one small container with a web
+page to start or stop any container, plus a controller that learns when your apps are idle
+and stops them for you, so your laptop or home server only runs what you actually use.
 
 For laptops and small home servers running plain Docker / Compose. Not for Swarm or Kubernetes.
 
