@@ -37,6 +37,31 @@ class FakeService:
             raise JadockError(409, "Jadock cannot stop its own container.")
         return ContainerRef("a" * 64, "web", False)
 
+    def remove(self, ref, confirm_name):
+        self.calls.append(("remove", ref, confirm_name))
+        if ref == "jadock":
+            raise JadockError(409, "Jadock cannot delete its own container.")
+        if confirm_name != ref:
+            raise JadockError(400, "The confirmation text does not match the container name.")
+        return ContainerRef("b" * 64, ref, False)
+
+
+class FakeController:
+    """Stands in for Controller where the API only needs measures and notifications."""
+
+    def __init__(self):
+        self.forgotten = []
+
+    def measures_snapshot(self):
+        return {"a" * 64: {"cpu_percent": 3.5, "memory_bytes": 52_428_800, "memory_limit_bytes": 1_073_741_824,
+                           "net_bps": 1200.0, "blk_bps": None, "age_s": 4.0}}
+
+    def note_start(self, container_id, source):
+        pass
+
+    def forget(self, container_id):
+        self.forgotten.append(container_id)
+
 
 @pytest.fixture
 def service():
@@ -44,6 +69,16 @@ def service():
 
 
 @pytest.fixture
-def client(service):
-    app = create_app(Settings(db_path=":memory:"), service, Storage(":memory:"), None)
+def storage():
+    return Storage(":memory:")
+
+
+@pytest.fixture
+def controller():
+    return FakeController()
+
+
+@pytest.fixture
+def client(service, storage, controller):
+    app = create_app(Settings(db_path=":memory:"), service, storage, controller)
     return TestClient(app, raise_server_exceptions=False)

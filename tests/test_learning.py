@@ -193,4 +193,4 @@ def test_false_positive_is_recorded_but_not_applied_when_learning_is_off():
 
 
 def test_schema_version_table():
-    assert Storage(":memory:").schema_version() == 1
+    assert Storage(":memory:").schema_version() == 2

@@ -1,7 +1,7 @@
 services:
   jadock:
     build: .
-    image: jadock:0.1.2
+    image: jadock:0.2.0
     container_name: jadock
     restart: unless-stopped
     ports:

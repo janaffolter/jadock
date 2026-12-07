@@ -1,10 +1,10 @@
-"""Configuration: environment settings and per-container label policy."""
+"""Configuration: editable settings (environment defaults + runtime overrides) and per-container labels."""
 from __future__ import annotations
 
 import math
 import os
 from dataclasses import dataclass
-from typing import Mapping
+from typing import Any, Mapping
 
 # --- labels ---------------------------------------------------------------
 LABEL_AUTOSTOP = "jadock.autostop"
@@ -16,7 +16,7 @@ LABEL_URL = "jadock.url"
 COMPOSE_PROJECT_LABEL = "com.docker.compose.project"
 COMPOSE_SERVICE_LABEL = "com.docker.compose.service"
 
-# --- fixed defaults (from the spec) -------------------------------------------
+# --- built-in defaults for the container labels (editable at runtime, see FIELDS) ---
 DEFAULT_IDLE_MINUTES = 15.0
 DEFAULT_STOP_TIMEOUT = 10  # seconds, graceful
 DEFAULT_CPU_CEILING = 10.0  # percent of ONE core
@@ -38,7 +38,116 @@ def parse_bool(value: str | None, default: bool = False) -> bool:
     return default
 
 
+# --- editable settings: ONE table drives env parsing, validation and the settings page ---
+class SettingsError(ValueError):
+    """A setting value that is not acceptable."""
+
+
+@dataclass(frozen=True)
+class Field:
+    name: str
+    env: str
+    kind: str  # "bool" | "int" | "float"
+    default: Any
+    group: str
+    label: str
+    help: str
+    lo: float | None = None
+    hi: float | None = None
+    unit: str = ""
+
+
+FIELDS: tuple[Field, ...] = (
+    Field("dry_run", "JADOCK_DRY_RUN", "bool", True, "Auto-stop", "Dry run",
+          "Only log what would be stopped. While this is on, nothing is ever stopped automatically."),
+    Field("sample_interval_s", "JADOCK_SAMPLE_INTERVAL", "float", 20.0, "Auto-stop", "Sampling interval",
+          "How often running, opted-in containers are measured (15 to 30 s is recommended).", 5, 300, "s"),
+    Field("grace_minutes", "JADOCK_GRACE_MINUTES", "float", 10.0, "Auto-stop", "Grace period after a start",
+          "A container that was just started is not auto-stopped for this long.", 0, 1440, "min"),
+    Field("default_idle_minutes", "JADOCK_DEFAULT_IDLE_MINUTES", "float", DEFAULT_IDLE_MINUTES,
+          "Container defaults", "Idle time before stop",
+          "Used for containers without a jadock.idle_minutes label.", 0.5, 10080, "min"),
+    Field("default_stop_timeout", "JADOCK_DEFAULT_STOP_TIMEOUT", "int", DEFAULT_STOP_TIMEOUT,
+          "Container defaults", "Graceful stop timeout",
+          "Used for containers without a jadock.stop_timeout label: seconds before the container is killed.",
+          0, 600, "s"),
+    Field("default_cpu_ceiling", "JADOCK_DEFAULT_CPU_CEILING", "float", DEFAULT_CPU_CEILING,
+          "Container defaults", "CPU ceiling",
+          "Used for containers without a jadock.cpu_ceiling label: CPU % of one core below which a sample counts as quiet.",
+          0.1, 100, "%"),
+    Field("require_low_io", "JADOCK_REQUIRE_LOW_IO", "bool", False, "Network and disk I/O", "Also require low I/O",
+          "A sample only counts as quiet if network and disk traffic are under the limits below as well."),
+    Field("net_idle_bps", "JADOCK_NET_IDLE_BPS", "float", 10_240.0, "Network and disk I/O", "Network limit",
+          "Network traffic (rx + tx) under which a container counts as quiet.", 0, 1e12, "B/s"),
+    Field("blk_idle_bps", "JADOCK_BLOCK_IDLE_BPS", "float", 10_240.0, "Network and disk I/O", "Disk limit",
+          "Block I/O (read + write) under which a container counts as quiet.", 0, 1e12, "B/s"),
+    Field("learning", "JADOCK_LEARNING", "bool", True, "Learning", "Learn thresholds",
+          "Learn per-container idle thresholds from quiet periods. Samples are recorded either way."),
+    Field("learn_min_hours", "JADOCK_LEARN_MIN_HOURS", "float", 24.0, "Learning", "Minimum data age",
+          "Learned thresholds become active only after this many hours of data.", 0, 8760, "h"),
+    Field("learn_min_samples", "JADOCK_LEARN_MIN_SAMPLES", "int", 200, "Learning", "Minimum samples",
+          "... and only after this many gated one-minute samples.", 1, 10_000_000),
+    Field("learn_percentile", "JADOCK_LEARN_PERCENTILE", "float", 95.0, "Learning", "Percentile",
+          "Percentile of quiet samples used for the learned threshold (90 to 95).", 90, 95, "th"),
+)
+FIELDS_BY_NAME: dict[str, Field] = {f.name: f for f in FIELDS}
+
+
+def _fmt(x: float) -> str:
+    return f"{x:g}"
+
+
+def coerce(field: Field, value: Any) -> Any:
+    """Validate a value from the settings page (JSON) and return it with the right Python type."""
+    if field.kind == "bool":
+        if isinstance(value, bool):
+            return value
+        raise SettingsError(f"{field.label} must be on or off.")
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise SettingsError(f"{field.label} must be a number.")
+    if not math.isfinite(value):
+        raise SettingsError(f"{field.label} must be a finite number.")
+    if field.kind == "int":
+        if value != int(value):
+            raise SettingsError(f"{field.label} must be a whole number.")
+        number: float = int(value)
+    else:
+        number = float(value)
+    if (field.lo is not None and number < field.lo) or (field.hi is not None and number > field.hi):
+        raise SettingsError(f"{field.label} must be between {_fmt(field.lo or 0)} and {_fmt(field.hi or 0)}.")
+    return number
+
+
+def parse_env(env: Mapping[str, str], field: Field) -> Any:
+    raw = env.get(field.env)
+    if raw is None or not raw.strip():
+        return field.default
+    text = raw.strip()
+    if field.kind == "bool":
+        low = text.lower()
+        if low in _TRUE:
+            return True
+        if low in _FALSE:
+            return False
+        raise ValueError(f"{field.env} must be true or false, got {raw!r}")
+    try:
+        number = float(text)
+    except ValueError:
+        raise ValueError(f"{field.env} must be a number, got {raw!r}") from None
+    try:
+        return coerce(field, number)
+    except SettingsError as exc:
+        raise ValueError(f"{field.env}: {exc}") from None
+
+
 # --- container policy (labels) ------------------------------------------------
+@dataclass(frozen=True)
+class PolicyDefaults:
+    idle_minutes: float = DEFAULT_IDLE_MINUTES
+    stop_timeout: int = DEFAULT_STOP_TIMEOUT
+    cpu_ceiling: float = DEFAULT_CPU_CEILING
+
+
 @dataclass(frozen=True)
 class ContainerPolicy:
     autostop: bool
@@ -61,31 +170,19 @@ def _label_float(labels: Mapping[str, str], name: str, default: float, lo: float
     return value
 
 
-def parse_policy(labels: Mapping[str, str] | None) -> ContainerPolicy:
-    """Read jadock.* labels. Invalid values silently fall back to the defaults."""
+def parse_policy(labels: Mapping[str, str] | None, defaults: PolicyDefaults = PolicyDefaults()) -> ContainerPolicy:
+    """Read jadock.* labels. Missing or invalid values fall back to the (editable) defaults."""
     labels = labels or {}
     return ContainerPolicy(
         autostop=parse_bool(labels.get(LABEL_AUTOSTOP)),
         protect=parse_bool(labels.get(LABEL_PROTECT)),
-        idle_minutes=_label_float(labels, LABEL_IDLE_MINUTES, DEFAULT_IDLE_MINUTES, 0.5, 10_080),
-        stop_timeout=int(_label_float(labels, LABEL_STOP_TIMEOUT, DEFAULT_STOP_TIMEOUT, 0, 600)),
-        cpu_ceiling=_label_float(labels, LABEL_CPU_CEILING, DEFAULT_CPU_CEILING, 0.1, 100.0),
+        idle_minutes=_label_float(labels, LABEL_IDLE_MINUTES, defaults.idle_minutes, 0.5, 10_080),
+        stop_timeout=int(_label_float(labels, LABEL_STOP_TIMEOUT, defaults.stop_timeout, 0, 600)),
+        cpu_ceiling=_label_float(labels, LABEL_CPU_CEILING, defaults.cpu_ceiling, 0.1, 100.0),
     )
 
 
 # --- environment settings -----------------------------------------------------
-def _env_bool(env: Mapping[str, str], name: str, default: bool) -> bool:
-    raw = env.get(name)
-    if raw is None or not raw.strip():
-        return default
-    text = raw.strip().lower()
-    if text in _TRUE:
-        return True
-    if text in _FALSE:
-        return False
-    raise ValueError(f"{name} must be true or false, got {raw!r}")
-
-
 def _env_float(env: Mapping[str, str], name: str, default: float, lo: float, hi: float) -> float:
     raw = env.get(name)
     if raw is None or not raw.strip():
@@ -101,10 +198,10 @@ def _env_float(env: Mapping[str, str], name: str, default: float, lo: float, hi:
 
 @dataclass(frozen=True)
 class Settings:
+    # --- editable at runtime from the settings page (defaults must match FIELDS) ---
     dry_run: bool = True
     learning: bool = True
     sample_interval_s: float = 20.0
-    max_gap_s: float = 0.0  # 0 = derive from the sample interval
     grace_minutes: float = 10.0
     require_low_io: bool = False
     net_idle_bps: float = 10_240.0
@@ -112,6 +209,11 @@ class Settings:
     learn_min_hours: float = 24.0
     learn_min_samples: int = 200
     learn_percentile: float = 95.0
+    default_idle_minutes: float = DEFAULT_IDLE_MINUTES
+    default_stop_timeout: int = DEFAULT_STOP_TIMEOUT
+    default_cpu_ceiling: float = DEFAULT_CPU_CEILING
+    # --- environment only ---
+    max_gap_s: float = 0.0  # 0 = derive from the sample interval
     db_path: str = "/data/jadock.db"
     docker_host: str = "unix:///var/run/docker.sock"
     docker_timeout_s: float = 60.0
@@ -129,21 +231,17 @@ class Settings:
     def grace_seconds(self) -> float:
         return self.grace_minutes * 60.0
 
+    @property
+    def policy_defaults(self) -> PolicyDefaults:
+        return PolicyDefaults(self.default_idle_minutes, self.default_stop_timeout, self.default_cpu_ceiling)
+
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
         env = os.environ if env is None else env
+        editable = {f.name: parse_env(env, f) for f in FIELDS}
         return cls(
-            dry_run=_env_bool(env, "JADOCK_DRY_RUN", True),
-            learning=_env_bool(env, "JADOCK_LEARNING", True),
-            sample_interval_s=_env_float(env, "JADOCK_SAMPLE_INTERVAL", 20.0, 5.0, 300.0),
+            **editable,
             max_gap_s=_env_float(env, "JADOCK_MAX_GAP_SECONDS", 0.0, 0.0, 3600.0),
-            grace_minutes=_env_float(env, "JADOCK_GRACE_MINUTES", 10.0, 0.0, 1440.0),
-            require_low_io=_env_bool(env, "JADOCK_REQUIRE_LOW_IO", False),
-            net_idle_bps=_env_float(env, "JADOCK_NET_IDLE_BPS", 10_240.0, 0.0, 1e12),
-            blk_idle_bps=_env_float(env, "JADOCK_BLOCK_IDLE_BPS", 10_240.0, 0.0, 1e12),
-            learn_min_hours=_env_float(env, "JADOCK_LEARN_MIN_HOURS", 24.0, 0.0, 24 * 365),
-            learn_min_samples=int(_env_float(env, "JADOCK_LEARN_MIN_SAMPLES", 200, 1, 1e7)),
-            learn_percentile=_env_float(env, "JADOCK_LEARN_PERCENTILE", 95.0, 90.0, 95.0),
             db_path=env.get("JADOCK_DB_PATH", "/data/jadock.db"),
             docker_host=env.get("JADOCK_DOCKER_HOST", "unix:///var/run/docker.sock"),
             self_id=(env.get("JADOCK_SELF_ID") or env.get("HOSTNAME") or None),

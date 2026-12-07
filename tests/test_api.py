@@ -125,3 +125,13 @@ def test_page_has_logo_sidebar_filters_search_and_theme_toggle():
         assert marker in INDEX_HTML, marker
     assert "http://" not in INDEX_HTML.replace("http://www.w3.org/2000/svg", "")  # no external resources
     assert "https://" not in INDEX_HTML
+
+
+def test_page_has_settings_gear_container_pop_up_and_delete_guard():
+    from jadock.api import INDEX_HTML
+    for marker in ('id="settings-btn"', 'id="settings-view"', 'id="detail-dialog"', "Last measured values",
+                   'id="delete-input"', 'id="delete-btn"', "confirm_name", 'class="name-link"' if False else "name-link",
+                   "/api/settings", "#settings"):
+        assert marker in INDEX_HTML, marker
+    # the gear sits right after the theme button
+    assert INDEX_HTML.index('id="theme-btn"') < INDEX_HTML.index('id="settings-btn"')

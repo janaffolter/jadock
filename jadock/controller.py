@@ -12,7 +12,8 @@ from .config import FALSE_POSITIVE_WINDOW_S, Settings
 from .docker_client import ContainerInfo, DockerService
 from .idle import ContainerTracker, IdleLimits, Observation
 from .learning import LearningEngine, Thresholds
-from .metrics import cpu_percent, extract_counters
+from .metrics import Measure, cpu_percent, extract_counters, memory_usage
+from .settings_store import SettingsStore
 from .storage import Storage
 
 log = logging.getLogger(__name__)
@@ -37,7 +38,7 @@ def format_reason(cpu_avg: float, limits: IdleLimits, window_minutes: float, sou
 class Controller:
     def __init__(
         self,
-        settings: Settings,
+        settings: Settings | SettingsStore,
         service: DockerService,
         storage: Storage,
         learning: LearningEngine,
@@ -45,7 +46,8 @@ class Controller:
         mono: Callable[[], float] = time.monotonic,
         wall: Callable[[], float] = time.time,
     ) -> None:
-        self._settings = settings
+        # Settings may change at any time from the settings page: always read them through the store.
+        self._store = settings if isinstance(settings, SettingsStore) else SettingsStore.static(settings)
         self._service = service
         self._storage = storage
         self._learning = learning
@@ -55,11 +57,31 @@ class Controller:
         self._trackers: dict[str, ContainerTracker] = {}
         self._grace_until: dict[str, float] = {}
         self._last_auto_stop: dict[str, tuple[float, str, str]] = {}  # id -> (mono, key, name)
+        self._measures: dict[str, Measure] = {}  # id -> last measured values
         self._shutdown = threading.Event()
         self._events_stop = threading.Event()
         self._wake: asyncio.Event | None = None
         self._task: asyncio.Task[None] | None = None
         self._events_thread: threading.Thread | None = None
+
+    @property
+    def _settings(self) -> Settings:
+        return self._store.current
+
+    # -- measurements shown in the container pop-up ---------------------------
+    def measures_snapshot(self) -> dict[str, dict[str, Any]]:
+        """Last measured values per container id (only containers Jadock actually samples)."""
+        now = self._wall()
+        with self._lock:
+            items = dict(self._measures)
+        return {cid: m.to_api(now) for cid, m in items.items()}
+
+    def forget(self, container_id: str) -> None:
+        """A container was deleted: drop everything held about it."""
+        with self._lock:
+            for table in (self._trackers, self._grace_until, self._last_auto_stop, self._measures):
+                table.pop(container_id, None)
+        self._learning.forget_missing(set(self._trackers))
 
     # -- lifecycle ---------------------------------------------------------
     async def start(self) -> None:
@@ -167,6 +189,7 @@ class Controller:
         with self._lock:
             for cid in set(self._trackers) - active_ids:
                 del self._trackers[cid]  # stopped/removed/opted out: next run starts clean
+            self._measures = {k: v for k, v in self._measures.items() if k in active_ids}
             self._grace_until = {k: v for k, v in self._grace_until.items() if v > now}
             self._last_auto_stop = {
                 k: v for k, v in self._last_auto_stop.items() if now - v[0] <= FALSE_POSITIVE_WINDOW_S
@@ -187,7 +210,18 @@ class Controller:
         )
         with self._lock:
             tracker = self._trackers.setdefault(c.id, ContainerTracker(s.effective_max_gap_s))
+        tracker.max_gap_s = s.effective_max_gap_s
         obs = tracker.observe(mono, wall, cpu, counters, limits)
+
+        mem, mem_limit = memory_usage(stats)
+        measure = Measure(
+            ts=wall, cpu_pct=cpu, mem_bytes=mem, mem_limit_bytes=mem_limit,
+            net_bps=obs.rates.net_bps if obs.rates else None,
+            blk_bps=obs.rates.blk_bps if obs.rates else None,
+        )
+        if not measure.is_empty:
+            with self._lock:
+                self._measures[c.id] = measure
 
         if obs.gap:
             log.info("long gap between samples (sleep/resume?): timers reset", extra={"container": c.name})

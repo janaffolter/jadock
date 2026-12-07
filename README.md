@@ -1,10 +1,11 @@
-<p align="center"><img src="logos/jadock-logo-wbg.jpeg" alt="Jadock: Mini Docker Admin / Idle Optimizer" width="520"></p>
+<p align="center"><img src="assets/jadock-logo.jpeg" alt="Jadock: Mini Docker Admin / Idle Optimizer" width="520"></p>
 
 # Jadock
 
-**Jadock** is a mini Docker admin with an idle-aware optimizer: one small container with a web
-page to start or stop any container, plus a controller that learns when your apps are idle
-and stops them for you, so your laptop or home server only runs what you actually use.
+One small container that gives you **a web page to start/stop any Docker container on the
+local host** and **a controller that stops idle containers automatically** (opt-in, per
+container), with a **learning function** that tightens the idle thresholds from observed
+behaviour.
 
 For laptops and small home servers running plain Docker / Compose. Not for Swarm or Kubernetes.
 
@@ -17,7 +18,7 @@ change. The same two commands install it the first time and update it later:
 
 ```bash
 cd ~/GitHub                                   # the folder that CONTAINS (or will contain) jadock/
-unzip -o ~/Downloads/jadock-0.1.2.zip         # overwrites the project files in jadock/
+unzip -o ~/Downloads/jadock-0.2.0.zip         # overwrites the project files in jadock/
 bash jadock/redeploy.sh                       # rebuilds and replaces the containers
 ```
 
@@ -40,7 +41,7 @@ The Compose file also starts `jadock-demo-web` (nginx, opted in with a 2-minute 
 JADOCK_DRY_RUN=false docker compose up -d
 ```
 
-Multi-arch image: `docker buildx build --platform linux/amd64,linux/arm64 -t jadock:0.1.2 .`
+Multi-arch image: `docker buildx build --platform linux/amd64,linux/arm64 -t jadock:0.2.0 .`
 
 ## Web page
 
@@ -60,8 +61,46 @@ A Headlamp-style console in the colours of the Jadock logo (near-black navy, min
 * Jadock never stops itself: its own row is shown with a disabled button. It does show its **own Open link**, so the main URL is always one click away, even though Jadock is protected.
 * Manual **Stop is immediate** (`timeout=0`, i.e. SIGKILL right away) because it is a user action.
   The controller always stops gracefully.
+* **Container pop-up:** click a container's name to see its details, its last measured values and the delete section. See [Container pop-up](#container-pop-up-measures-and-deletion).
+* **Settings:** the gear button (right of the theme toggle) opens the settings page. See [Settings page](#settings-page).
+* The sidebar shows whether Jadock is in **dry run** (nothing is stopped) or **auto-stop is active**.
 * Small screens: the sidebar becomes a scrolling strip and rows stack like cards.
 * The page is one static HTML file with no external resources: the logo is embedded, so it works offline.
+
+### Container pop-up: measures and deletion
+
+Click a container's **name** (cards and list) to open its pop-up.
+
+**Last measured values** (CPU, memory, I/O):
+* Shown **only when Jadock has a measurement** for that container, and only the values it has.
+  Otherwise the whole section is hidden.
+* Jadock measures **running containers with `jadock.autostop=true`** that are not protected (and not Jadock itself),
+  every sampling interval. Other containers have no measurements; the section does not appear for them.
+* CPU is in **percent of one core** (as in `docker stats`), memory is the working set without page cache (with the limit
+  Docker reports), I/O is network (rx + tx) and disk (read + write) in bytes per second since the previous sample.
+* The pop-up shows how long ago it was measured and updates every 3 s while open. The first sample after a start has
+  no I/O rate yet, so network and disk appear one sample later. A stopped container loses its measurements.
+
+**Delete container** (guarded):
+* The **Delete** button stays disabled until the text field contains **exactly the container name** (case-sensitive, no extra spaces).
+  The server checks this again, so the API cannot be used to skip it.
+* Only a container that is **not running** can be deleted: stop it first. Jadock never forces a removal, and it never deletes **its own** container.
+* The image and all volumes are kept. If Docker refuses (for example a paused container), its message is shown in the pop-up.
+* Every deletion is written to the audit log (`action=delete`, `source=ui`).
+
+### Settings page
+
+The gear opens a page with the **default settings**, grouped as Auto-stop (dry run, sampling interval, grace period),
+Container defaults (idle time, stop timeout and CPU ceiling for containers without the matching label), Network and disk I/O,
+and Learning. The gear again (or any sidebar item) goes back to the containers. The page has its own address, `/#settings`.
+
+* **Save changes** applies the values **immediately**, with no restart, and stores them in the database (`settings` table).
+* The environment variables are the **defaults**. A value saved on this page takes **precedence over the environment** until
+  you press **Reset to defaults**. Changed values are marked, and each row shows its default.
+* Turning **dry run off** asks for confirmation, because Jadock will then really stop idle containers.
+* Container **labels still win** over the container defaults.
+* Values are validated in the page and again on the server (ranges are the same as for the environment variables).
+  Settings that cannot change at runtime (port, database path, Docker socket, log level) stay environment-only.
 
 ### Open links
 
@@ -91,9 +130,14 @@ Invalid label values silently fall back to the defaults.
 
 ## Environment variables
 
+The settings marked (UI) below can also be changed on the [settings page](#settings-page), which then takes precedence until reset: dry run, learning, sampling interval, grace period, low-I/O options, the learning minimums and percentile, and the three container defaults.
+
 | Variable | Default | Meaning |
 |---|---|---|
 | `JADOCK_DRY_RUN` | `true` | Only log what would be stopped. |
+| `JADOCK_DEFAULT_IDLE_MINUTES` | `15` | Idle minutes for containers without a `jadock.idle_minutes` label (0.5 to 10080). |
+| `JADOCK_DEFAULT_STOP_TIMEOUT` | `10` | Graceful stop seconds without a `jadock.stop_timeout` label (0 to 600). |
+| `JADOCK_DEFAULT_CPU_CEILING` | `10` | CPU ceiling (% of one core) without a `jadock.cpu_ceiling` label (0.1 to 100). |
 | `JADOCK_LEARNING` | `true` | Enable learned thresholds and feedback adjustments. Samples are recorded either way. |
 | `JADOCK_SAMPLE_INTERVAL` | `20` | Seconds between samples (5 to 300; 15 to 30 recommended). |
 | `JADOCK_MAX_GAP_SECONDS` | auto | A longer gap between two samples discards the interval. Auto = `max(3 x interval, 60)`. |
@@ -116,10 +160,14 @@ Invalid values (e.g. `JADOCK_DRY_RUN=ture`) stop Jadock at startup with a clear 
 
 | Method and path | Notes |
 |---|---|
-| `GET /api/containers` | `id, name, image, state, running, is_self, autostop, protected`, plus `ui` (`status`, `colour`, `button`, `action`) so the UP/DOWN rule lives only on the server, and `links` (list of `{label, url}`; `url` may contain a `{host}` placeholder; empty unless the container is running). |
+| `GET /api/containers` | `id, name, image, state, running, is_self, autostop, protected`, plus `ui` (`status`, `colour`, `button`, `action`) so the UP/DOWN rule lives only on the server, `links` (list of `{label, url}`; `url` may contain a `{host}` placeholder; empty unless the container is running), and `measures` (`cpu_percent`, `memory_bytes`, `memory_limit_bytes`, `net_bps`, `blk_bps`, `age_s`, each possibly `null`; the whole field is `null` when Jadock has no measurement). |
 | `POST /api/containers/{id-or-name}/start` | Needs header `X-Jadock: 1`, otherwise `403`. |
 | `POST /api/containers/{id-or-name}/stop` | Same header rule. Immediate (`timeout=0`). `409` for Jadock itself. |
-| `GET /healthz` | `{"status": "ok", "version": "0.1.2"}` |
+| `GET /api/settings` | `values`, `defaults`, `overridden`, and `fields` (the description the settings page is built from). |
+| `POST /api/settings` | Body `{"values": {"dry_run": false}}`. Header `X-Jadock: 1`. All or nothing; `422` with the reason for an invalid value. |
+| `POST /api/settings/reset` | Header `X-Jadock: 1`. Back to the environment defaults. |
+| `POST /api/containers/{id-or-name}/delete` | Body `{"confirm_name": "<exact container name>"}`. Header `X-Jadock: 1`. `400` if the text does not match, `409` for Jadock itself or when Docker refuses (e.g. running). |
+| `GET /healthz` | `{"status": "ok", "version": "0.2.0"}` |
 
 Errors are always `{"error": "..."}`: `403` header, `404` unknown container, Docker 4xx passed
 through (e.g. `409`), `502` for Docker 5xx, `503` if the daemon is unreachable.
@@ -159,8 +207,9 @@ Jadock stops the container gracefully (`jadock.stop_timeout`) and logs the reaso
 ## Persistence
 
 SQLite at `/data/jadock.db` (named volume `jadock-data`): `samples`, `learned`, `audit_log`
-(every start/stop with source `ui|controller|dry-run` and reason), `feedback_events` and a
-`schema_version` table (migrations live in `jadock/storage.py`).
+(every start/stop/delete with source `ui|controller|dry-run` and reason), `feedback_events`, `settings` (values saved from
+the settings page) and a `schema_version` table (migrations live in `jadock/storage.py`). Version 0.2.0 migrates the
+database from schema 1 to 2 automatically and keeps the existing audit log.
 
 ```bash
 docker compose exec jadock python -c "import sqlite3;[print(r) for r in sqlite3.connect('/data/jadock.db').execute('select datetime(ts,\'unixepoch\'),container_name,action,source,reason from audit_log order by id desc limit 20')]"
@@ -168,7 +217,7 @@ docker compose exec jadock python -c "import sqlite3;[print(r) for r in sqlite3.
 
 ## Accepted MVP risks
 
-* **No authentication.** Anyone who can reach the port can start and stop every container.
+* **No authentication.** Anyone who can reach the port can start, stop and **delete** containers and **change the settings** (including turning dry run off). Deletion is protected only against accidents (the typed-name confirmation), not against a malicious caller.
 * **Raw `docker.sock` is mounted** (read-write). Access to it is **root-equivalent on the host**; a bug in Jadock or a malicious request could be used to take over the machine.
 * **Plain HTTP.** Traffic is not encrypted.
 * **Localhost only by design.** Compose publishes `127.0.0.1:8080:8080`. Changing it to `8080:8080` or a LAN address is an **explicit opt-in and unsafe without authentication**; do not do it on an untrusted network.
@@ -182,6 +231,9 @@ docker compose exec jadock python -c "import sqlite3;[print(r) for r in sqlite3.
 * A false positive is any start event within 5 minutes after an automatic stop, not only UI clicks. Dry-run never counts.
 * `protect` wins over `autostop`; protected containers are not sampled at all.
 * Learned I/O thresholds use the same method as CPU, with their own floor (1 KiB/s) and ceiling (the env limits).
+* "Default settings" are the environment-configurable values plus the three container-label defaults (idle minutes, stop timeout, CPU ceiling). Saved values override the environment until reset.
+* Last measured values come from the auto-stop sampler, so only sampled containers have them; Jadock does not sample every container just to fill the pop-up.
+* Deleting never forces and never removes volumes; a running container must be stopped first. The name check is exact.
 * Ordering: running first, then stopped, each alphanumeric (natural number order, case-insensitive).
 * `GET /api/containers` carries two extra fields beyond the requested list: `ui` and `links`.
 * "All the images we can run" is read as **all containers** on the host (every container is a runnable image configuration); images without a container are not listed.
@@ -196,7 +248,7 @@ The build copies the `jadock/` package folder, so it has to be a **subfolder** o
 ```
 jadock/
   assets/            jadock-logo.jpeg (original)  jadock-emblem.png (transparent emblem)
-  jadock/            api.py  docker_client.py  controller.py  idle.py  learning.py  links.py
+  jadock/            api.py  docker_client.py  controller.py  idle.py  learning.py  links.py  settings_store.py
                      metrics.py  storage.py  config.py  logs.py  main.py  static/index.html
   tests/             pytest suite (CPU %, idle traces incl. sleep/resume, learning, mapping, header check)
   Dockerfile  docker-compose.yml  redeploy.sh  requirements.txt  requirements-dev.txt
@@ -234,5 +286,5 @@ JADOCK_DB_PATH=./jadock.db python -m jadock     # needs access to a Docker socke
 ## Roadmap (out of scope for the MVP)
 
 Authentication, socket proxy, HTTPS, automatic wake-up proxy for HTTP apps, dependency-aware
-start/stop, per-hour baselines, multi-host support, notifications. Also: listing images that have no container yet, Host-header allow-list,
+start/stop, per-hour baselines, multi-host support, notifications. Also: deleting with volumes or force, measuring every running container on demand, listing images that have no container yet, Host-header allow-list,
 decay for false-positive penalties, CPU averaged over the whole sampling interval.

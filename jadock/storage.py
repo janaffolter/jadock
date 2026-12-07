@@ -1,13 +1,15 @@
 """SQLite persistence: samples (aggregated), learned thresholds, audit log, feedback."""
 from __future__ import annotations
 
+import json
 import sqlite3
 import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any, Iterable, Mapping
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 # Add future migrations as MIGRATIONS[2] = "...", MIGRATIONS[3] = "..." and bump SCHEMA_VERSION.
 MIGRATIONS: dict[int, str] = {
@@ -58,6 +60,32 @@ MIGRATIONS: dict[int, str] = {
         seconds_after_stop  REAL NOT NULL,
         idle_scale          REAL NOT NULL,
         threshold_scale     REAL NOT NULL
+    );
+    """,
+    # v2: the audit log also records 'delete' (SQLite cannot alter a CHECK, so the table is rebuilt),
+    #     and settings changed from the web page are stored in `settings`.
+    2: """
+    CREATE TABLE audit_log_v2 (
+        id             INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts             REAL    NOT NULL,
+        container_id   TEXT    NOT NULL,
+        container_name TEXT    NOT NULL,
+        action         TEXT    NOT NULL CHECK (action IN ('start', 'stop', 'delete')),
+        source         TEXT    NOT NULL CHECK (source IN ('ui', 'controller', 'dry-run')),
+        reason         TEXT    NOT NULL,
+        ok             INTEGER NOT NULL DEFAULT 1,
+        error          TEXT
+    );
+    INSERT INTO audit_log_v2 (id, ts, container_id, container_name, action, source, reason, ok, error)
+        SELECT id, ts, container_id, container_name, action, source, reason, ok, error FROM audit_log;
+    DROP TABLE audit_log;
+    ALTER TABLE audit_log_v2 RENAME TO audit_log;
+    CREATE INDEX idx_audit_ts ON audit_log (ts);
+
+    CREATE TABLE settings (
+        key        TEXT PRIMARY KEY,
+        value      TEXT NOT NULL,
+        updated_ts REAL NOT NULL
     );
     """,
 }
@@ -189,6 +217,32 @@ class Storage:
                     row.idle_scale, row.false_positives, row.learn_updated_ts,
                 ),
             )
+
+    # -- settings overrides (JSON values) -----------------------------------
+    def load_settings(self) -> dict[str, Any]:
+        with self._lock:
+            rows = self._conn.execute("SELECT key, value FROM settings").fetchall()
+        out: dict[str, Any] = {}
+        for r in rows:
+            try:
+                out[r["key"]] = json.loads(r["value"])
+            except ValueError:
+                continue
+        return out
+
+    def apply_settings(self, upserts: Mapping[str, Any], deletes: Iterable[str]) -> None:
+        with self._lock, self._conn:
+            for key, value in upserts.items():
+                self._conn.execute(
+                    "INSERT OR REPLACE INTO settings (key, value, updated_ts) VALUES (?, ?, ?)",
+                    (key, json.dumps(value), time.time()),
+                )
+            for key in deletes:
+                self._conn.execute("DELETE FROM settings WHERE key = ?", (key,))
+
+    def clear_settings(self) -> None:
+        with self._lock, self._conn:
+            self._conn.execute("DELETE FROM settings")
 
     # -- feedback -----------------------------------------------------------
     def add_feedback(

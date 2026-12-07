@@ -127,6 +127,68 @@
   .view-cards .c-action { grid-area: action; margin-top: 8px; }
   .view-cards .btn { width: 100%; }
 
+  .name-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+  .name-link:hover { color: var(--link); text-decoration: underline; }
+  .page-settings .search, .page-settings .seg { display: none; }
+  .notice { margin: 0 0 16px; padding: 10px 14px; border-radius: 8px; background: var(--up-soft); color: var(--up); font-weight: 600; }
+  .mode { display: inline-block; margin-bottom: 8px; padding: 2px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; }
+  .mode.dry { background: rgba(63, 217, 236, .14); color: #3fd9ec; }
+  .mode.live { background: rgba(18, 232, 174, .14); color: #12e8ae; }
+
+  /* ---- settings page ---- */
+  .lede { margin: 0 0 20px; max-width: 70ch; color: var(--muted); }
+  .set-group { margin-bottom: 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); overflow: hidden; }
+  .set-group h2 { margin: 0; padding: 14px 20px; background: var(--surface-2); border-bottom: 1px solid var(--line); font-size: 14px; font-weight: 600; }
+  .set-row { display: grid; grid-template-columns: minmax(0, 1fr) 230px; align-items: center; gap: 8px 24px; padding: 14px 20px; }
+  .set-row + .set-row { border-top: 1px solid var(--line); }
+  .set-row.changed { box-shadow: inset 3px 0 0 var(--cyan); background: var(--link-soft); }
+  .set-label { font-weight: 600; }
+  .set-help { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+  .set-meta { margin-top: 4px; color: var(--muted); font-size: 12px; }
+  .set-meta .badge { margin-right: 6px; padding: 0 7px; border-radius: 99px; background: var(--link-soft); color: var(--link); font-weight: 600; }
+  .set-warn { margin-top: 6px; color: var(--down); font-size: 13px; font-weight: 600; }
+  .set-control { display: flex; align-items: center; justify-content: flex-end; gap: 8px; color: var(--muted); }
+  .set-control input[type="number"] { width: 130px; height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; text-align: right; }
+  .set-control input[type="number"]:invalid { border-color: var(--down); }
+  .switch { appearance: none; -webkit-appearance: none; position: relative; width: 44px; height: 24px; margin: 0; border-radius: 99px; background: var(--line); cursor: pointer; transition: background .15s; }
+  .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: left .15s; }
+  .switch:checked { background: var(--start-bg); }
+  .switch:checked::after { left: 23px; }
+  .form-actions { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 8px; padding: 12px 0; background: var(--bg); }
+  .form-actions .state { margin-right: auto; color: var(--muted); }
+  .btn-ghost { background: none; border-color: var(--line); color: var(--ink); }
+  .btn-ghost:hover:not(:disabled) { background: var(--surface-2); }
+  .btn-danger { background: var(--down); color: #fff; }
+  .btn-danger:hover:not(:disabled) { filter: brightness(1.08); }
+
+  /* ---- container pop-up ---- */
+  #detail-dialog { max-width: 580px; padding: 0; }
+  .dlg-head { display: flex; align-items: flex-start; gap: 12px; padding: 20px 22px 14px; }
+  .dlg-head h2 { margin: 0; font-size: 19px; overflow-wrap: anywhere; }
+  .dlg-head .grow { flex: 1; min-width: 0; }
+  .dlg-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 6px; color: var(--muted); font-size: 12.5px; }
+  .dlg-sub code { font: 12.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+  .dlg-section { padding: 16px 22px; border-top: 1px solid var(--line); }
+  .dlg-section h3 { margin: 0 0 12px; font-size: 14px; font-weight: 600; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .tile { padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
+  .t-label { color: var(--muted); font-size: 12px; font-weight: 600; }
+  .t-value { margin-top: 2px; font-size: 22px; font-weight: 650; letter-spacing: -.01em; }
+  .t-sub { color: var(--muted); font-size: 12px; }
+  .t-line { display: flex; justify-content: space-between; gap: 10px; margin-top: 4px; font-size: 14px; }
+  .t-line span { color: var(--muted); }
+  .hint { margin: 10px 0 0; color: var(--muted); font-size: 12.5px; }
+  .danger { background: var(--down-soft); }
+  .danger h3 { color: var(--down); }
+  .danger p { margin: 0 0 10px; font-size: 13.5px; }
+  .danger code { padding: 1px 6px; border-radius: 6px; background: var(--surface); font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+  .danger input { width: 100%; height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }
+  .danger input:disabled { opacity: .5; }
+  .inline-error { margin: 10px 0 0; color: var(--down); font-weight: 600; overflow-wrap: anywhere; }
+  .dlg-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
+  #confirm-dialog h2 { margin: 0 0 8px; font-size: 18px; }
+  #confirm-dialog p { margin: 0 0 4px; color: var(--muted); }
+
   .empty { padding: 36px 16px; color: var(--muted); text-align: center; }
   .view-cards .empty { background: var(--surface); border: 1px dashed var(--line); border-radius: 12px; }
 
@@ -153,6 +215,8 @@
     .view-list .c-image { grid-area: image; } .view-list .c-links { grid-area: links; }
     .view-list .c-links:empty { display: none; }
     .view-list .c-action { grid-area: action; text-align: left; }
+    .set-row { grid-template-columns: 1fr; }
+    .set-control { justify-content: flex-start; }
   }
 </style>
 </head>
@@ -185,7 +249,7 @@
         Auto-stop <span class="count" id="count-autostop">0</span>
       </button>
     </nav>
-    <div class="side-foot">Jadock __VERSION__ <span id="updated"></span></div>
+    <div class="side-foot"><div class="mode dry" id="mode" hidden></div><div>Jadock __VERSION__ <span id="updated"></span></div></div>
   </aside>
 
   <div class="main">
@@ -206,18 +270,74 @@
       <button type="button" class="icon-btn" id="theme-btn" title="Switch theme" aria-label="Switch theme">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path id="theme-path" d=""/></svg>
       </button>
+      <button type="button" class="icon-btn" id="settings-btn" title="Settings" aria-label="Settings" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 00.12-.61l-1.92-3.32a.488.488 0 00-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 00-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 00-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+      </button>
     </header>
 
     <main class="content view-cards" id="content">
       <div id="banner" role="alert" hidden></div>
+      <div id="notice" class="notice" role="status" hidden></div>
+      <div id="containers-view">
       <div class="panel">
         <div class="thead" aria-hidden="true"><span>Status</span><span>Name</span><span>Image</span><span>Link</span><span></span></div>
         <ul id="list" aria-live="polite"></ul>
         <div class="empty" id="empty" hidden></div>
       </div>
+      </div>
+
+      <section id="settings-view" hidden>
+        <p class="lede">Defaults used by the auto-stop controller. Changes apply immediately and are saved in Jadock's database;
+          they take precedence over the environment values until you reset them. Container labels still override the container defaults.</p>
+        <div id="settings-groups"></div>
+        <div class="form-actions">
+          <span class="state" id="settings-state">No changes</span>
+          <button type="button" class="btn btn-ghost" id="settings-reset">Reset to defaults</button>
+          <button type="button" class="btn btn-ghost" id="settings-discard" disabled>Discard</button>
+          <button type="button" class="btn btn-start" id="settings-save" disabled>Save changes</button>
+        </div>
+      </section>
     </main>
   </div>
 </div>
+
+<dialog id="detail-dialog" aria-labelledby="detail-title">
+  <div class="dlg-head">
+    <div class="grow">
+      <h2 id="detail-title"></h2>
+      <div class="dlg-sub"><span id="detail-state"></span><code id="detail-image"></code></div>
+    </div>
+    <button type="button" class="icon-btn" id="detail-close" title="Close" aria-label="Close">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+    </button>
+  </div>
+  <section class="dlg-section" id="detail-measures" hidden>
+    <h3>Last measured values</h3>
+    <div class="tiles" id="detail-tiles"></div>
+    <p class="hint" id="detail-age"></p>
+  </section>
+  <section class="dlg-section danger">
+    <h3>Delete container</h3>
+    <p id="delete-note" hidden></p>
+    <p>This permanently removes the container. Its image and named volumes are kept. To confirm, type the container name
+      <code id="delete-name"></code> below.</p>
+    <input id="delete-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Type the container name to confirm">
+    <p class="inline-error" id="delete-error" role="alert" hidden></p>
+    <div class="dlg-actions">
+      <button type="button" class="btn btn-ghost" id="delete-cancel">Cancel</button>
+      <button type="button" class="btn btn-danger" id="delete-btn" disabled>Delete container</button>
+    </div>
+  </section>
+</dialog>
+
+<dialog id="confirm-dialog" aria-labelledby="confirm-title">
+  <h2 id="confirm-title"></h2>
+  <p id="confirm-text"></p>
+  <div class="dlg-actions">
+    <button type="button" class="btn btn-ghost" id="confirm-cancel">Cancel</button>
+    <button type="button" class="btn btn-start" id="confirm-ok">OK</button>
+  </div>
+</dialog>
 
 <dialog id="error-dialog" aria-labelledby="error-title">
   <h2 id="error-title">Docker returned an error</h2>
@@ -242,9 +362,10 @@
   };
 
   const $ = (id) => document.getElementById(id);
-  const listEl = $("list"), contentEl = $("content"), emptyEl = $("empty"), bannerEl = $("banner");
+  const listEl = $("list"), contentEl = $("content"), emptyEl = $("empty"), bannerEl = $("banner"), noticeEl = $("notice");
   const updatedEl = $("updated"), titleEl = $("title"), summaryEl = $("summary"), searchEl = $("search");
   const dialog = $("error-dialog"), dialogTitle = $("error-title"), dialogMessage = $("error-message");
+  const detailDialog = $("detail-dialog"), confirmDialog = $("confirm-dialog");
   const viewButtons = { cards: $("view-cards"), list: $("view-list") };
   const navButtons = Array.from(document.querySelectorAll(".nav-item"));
 
@@ -253,12 +374,93 @@
   let view = "cards";
   let filter = "all";
   let query = "";
-  const inFlight = new Set(); // container ids with a request in progress
+  let page = "containers";
+  let lastSig = "";
+  let settings = null; // GET /api/settings
+  let draft = {}; // unsaved settings changes: name -> value
+  const invalid = new Set(); // settings inputs with an unusable value
+  let detailId = null;
+  let deleting = false;
+  let noticeTimer = null;
+  const inFlight = new Set(); // container ids with a start/stop request in progress
 
   const store = {
     get(key) { try { return localStorage.getItem(key); } catch (_) { return null; } },
     set(key, value) { try { localStorage.setItem(key, value); } catch (_) { /* storage unavailable */ } },
   };
+
+  // ---- formatting ----
+  function fmtBytes(n) {
+    const units = ["B", "KiB", "MiB", "GiB", "TiB"];
+    let i = 0, v = n;
+    while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+    return (i === 0 || v >= 100 ? Math.round(v) : v.toFixed(1)) + " " + units[i];
+  }
+  const fmtRate = (n) => fmtBytes(n) + "/s";
+  const fmtPct = (n) => (n < 10 ? n.toFixed(1) : Math.round(n)) + " %";
+  function fmtAge(s) { s = Math.round(s); return s < 60 ? s + " s" : Math.round(s / 60) + " min"; }
+
+  // ---- DOM helpers ----
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+  function svgIcon(pathData, size) {
+    const icon = document.createElementNS(SVG_NS, "svg");
+    icon.setAttribute("viewBox", "0 0 24 24");
+    icon.setAttribute("aria-hidden", "true");
+    if (size) { icon.style.width = size; icon.style.height = size; }
+    const path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", pathData);
+    icon.appendChild(path);
+    return icon;
+  }
+
+  // ---- API ----
+  async function request(path, method = "GET", body) {
+    const options = { method, headers: {} };
+    if (method !== "GET") options.headers["X-Jadock"] = "1"; // required by the API (CSRF protection)
+    if (body !== undefined) {
+      options.headers["Content-Type"] = "application/json";
+      options.body = JSON.stringify(body);
+    }
+    const response = await fetch(path, options);
+    let data = null;
+    try { data = await response.json(); } catch (_) { /* not JSON */ }
+    if (!response.ok) throw new Error((data && data.error) || "HTTP " + response.status);
+    return data;
+  }
+
+  function showError(title, message) {
+    dialogTitle.textContent = title;
+    dialogMessage.textContent = message;
+    if (!dialog.open) dialog.showModal();
+  }
+
+  function notify(message) {
+    noticeEl.textContent = message;
+    noticeEl.hidden = false;
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => { noticeEl.hidden = true; }, 4000);
+  }
+
+  function confirmBox({ title, text, ok, danger }) {
+    return new Promise((resolve) => {
+      $("confirm-title").textContent = title;
+      $("confirm-text").textContent = text;
+      const okButton = $("confirm-ok");
+      okButton.textContent = ok;
+      okButton.className = "btn " + (danger ? "btn-danger" : "btn-start");
+      confirmDialog.returnValue = "";
+      confirmDialog.addEventListener("close", () => resolve(confirmDialog.returnValue === "ok"), { once: true });
+      confirmDialog.showModal();
+    });
+  }
+  $("confirm-ok").addEventListener("click", () => confirmDialog.close("ok"));
+  $("confirm-cancel").addEventListener("click", () => confirmDialog.close("cancel"));
+  $("error-close").addEventListener("click", () => dialog.close());
 
   // ---- theme and layout ----
   function applyTheme(theme) {
@@ -280,51 +482,38 @@
   viewButtons.cards.addEventListener("click", () => applyView("cards"));
   viewButtons.list.addEventListener("click", () => applyView("list"));
 
+  // ---- pages: containers / settings (the gear toggles, #settings is bookmarkable) ----
+  function showPage(name) {
+    page = name;
+    document.body.classList.toggle("page-settings", name === "settings");
+    $("containers-view").hidden = name !== "containers";
+    $("settings-view").hidden = name !== "settings";
+    $("settings-btn").setAttribute("aria-pressed", String(name === "settings"));
+    render();
+    if (name === "settings") loadSettings();
+  }
+  function go(hash) {
+    if (hash) { location.hash = hash; return; }
+    history.pushState(null, "", location.pathname + location.search);
+    showPage("containers");
+  }
+  window.addEventListener("hashchange", () => showPage(location.hash === "#settings" ? "settings" : "containers"));
+  $("settings-btn").addEventListener("click", () => go(page === "settings" ? "" : "#settings"));
+
   for (const button of navButtons) {
     button.addEventListener("click", () => {
       filter = button.dataset.filter;
-      render();
+      if (page === "settings") go(""); else render();
     });
   }
   searchEl.addEventListener("input", () => { query = searchEl.value; render(); });
-  $("error-close").addEventListener("click", () => dialog.close());
 
-  // ---- API ----
-  async function request(path, method = "GET") {
-    const options = { method, headers: {} };
-    if (method !== "GET") options.headers["X-Jadock"] = "1"; // required by the API (CSRF protection)
-    const response = await fetch(path, options);
-    let body = null;
-    try { body = await response.json(); } catch (_) { /* not JSON */ }
-    if (!response.ok) throw new Error((body && body.error) || "HTTP " + response.status);
-    return body;
-  }
-
-  function showError(title, message) {
-    dialogTitle.textContent = title;
-    dialogMessage.textContent = message;
-    if (!dialog.open) dialog.showModal();
-  }
-
-  // ---- rendering ----
-  function el(tag, className, text) {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
-    return node;
-  }
-
+  // ---- container list ----
   function linkFor(link) {
     // The server sends http(s) URLs with an optional {host} placeholder: use the host you reached Jadock on.
     const url = link.url.replace("{host}", location.hostname);
     const a = el("a", "link");
-    const icon = document.createElementNS(SVG_NS, "svg");
-    icon.setAttribute("viewBox", "0 0 24 24");
-    icon.setAttribute("aria-hidden", "true");
-    const path = document.createElementNS(SVG_NS, "path");
-    path.setAttribute("d", PATH_OPEN);
-    icon.appendChild(path);
-    a.append(icon, document.createTextNode(link.label === "Open" ? "Open" : "Open " + link.label));
+    a.append(svgIcon(PATH_OPEN), document.createTextNode(link.label === "Open" ? "Open" : "Open " + link.label));
     a.href = url;
     a.target = "_blank";
     a.rel = "noopener noreferrer";
@@ -340,7 +529,13 @@
     status.append(el("span", "dot"), el("span", "", c.state));
 
     const nameCell = el("div", "c-name");
-    nameCell.appendChild(el("div", "name", c.name));
+    const name = el("div", "name");
+    const nameButton = el("button", "name-link", c.name);
+    nameButton.type = "button";
+    nameButton.title = "Details and delete";
+    nameButton.addEventListener("click", () => openDetail(c.id));
+    name.appendChild(nameButton);
+    nameCell.appendChild(name);
     const tags = el("div", "tags");
     if (c.is_self) tags.appendChild(el("span", "tag", "this is Jadock"));
     if (c.autostop) tags.appendChild(el("span", "tag", "auto-stop"));
@@ -378,15 +573,22 @@
     $("count-stopped").textContent = containers.filter(FILTERS.stopped.test).length;
     $("count-autostop").textContent = containers.filter(FILTERS.autostop.test).length;
     for (const button of navButtons) {
-      if (button.dataset.filter === filter) button.setAttribute("aria-current", "page");
+      if (page === "containers" && button.dataset.filter === filter) button.setAttribute("aria-current", "page");
       else button.removeAttribute("aria-current");
     }
-    titleEl.textContent = current.title;
-    summaryEl.textContent = containers.length ? shown.length + " shown" : "";
+    titleEl.textContent = page === "settings" ? "Settings" : current.title;
+    summaryEl.textContent = page === "containers" && containers.length ? shown.length + " shown" : "";
 
-    listEl.replaceChildren(...shown.map(itemFor)); // server order: running first, then stopped, each alphanumeric
+    // Rebuild the list only when something visible changed (keeps keyboard focus between polls).
+    const sig = JSON.stringify([view, filter, query, [...inFlight].sort(),
+      shown.map((c) => [c.id, c.name, c.image, c.state, c.is_self, c.autostop, c.protected, c.links])]);
+    if (sig !== lastSig) {
+      lastSig = sig;
+      listEl.replaceChildren(...shown.map(itemFor)); // server order: running first, then stopped, each alphanumeric
+    }
     emptyEl.textContent = containers.length === 0 ? "No containers found on this host." : "No containers match your filter.";
     emptyEl.hidden = shown.length > 0;
+    renderDetail();
   }
 
   async function act(c) {
@@ -419,10 +621,254 @@
     }
   }
 
+  // ---- container pop-up: measured values + guarded deletion ----
+  const currentDetail = () => containers.find((c) => c.id === detailId) || null;
+
+  function openDetail(id) {
+    detailId = id;
+    deleting = false;
+    $("delete-input").value = "";
+    $("delete-error").hidden = true;
+    renderDetail();
+    if (!detailDialog.open) detailDialog.showModal();
+  }
+
+  function tile(label, value, sub) {
+    const t = el("div", "tile");
+    t.append(el("div", "t-label", label), el("div", "t-value", value));
+    if (sub) t.appendChild(el("div", "t-sub", sub));
+    return t;
+  }
+
+  function renderMeasures(c) {
+    const m = c.measures; // null unless Jadock is sampling this container
+    const tiles = [];
+    if (m && m.cpu_percent != null) tiles.push(tile("CPU", fmtPct(m.cpu_percent), "of one core"));
+    if (m && m.memory_bytes != null) {
+      tiles.push(tile("Memory", fmtBytes(m.memory_bytes), m.memory_limit_bytes ? "of " + fmtBytes(m.memory_limit_bytes) + " limit" : ""));
+    }
+    const io = [];
+    if (m && m.net_bps != null) io.push(["Network", fmtRate(m.net_bps)]);
+    if (m && m.blk_bps != null) io.push(["Disk", fmtRate(m.blk_bps)]);
+    if (io.length) {
+      const t = el("div", "tile");
+      t.appendChild(el("div", "t-label", "I/O"));
+      for (const [label, value] of io) {
+        const line = el("div", "t-line");
+        line.append(el("span", "", label), el("b", "", value));
+        t.appendChild(line);
+      }
+      tiles.push(t);
+    }
+    $("detail-measures").hidden = tiles.length === 0; // no measurement, no section
+    if (tiles.length) {
+      $("detail-tiles").replaceChildren(...tiles);
+      $("detail-age").textContent = "Measured " + fmtAge(m.age_s) + " ago.";
+    }
+  }
+
+  function updateDeleteButton() {
+    const c = currentDetail();
+    $("delete-btn").disabled = !(c && !c.is_self && !c.running && !deleting && $("delete-input").value === c.name);
+  }
+
+  function renderDetail() {
+    if (detailId === null) return;
+    const c = currentDetail();
+    if (!c) { // deleted or removed elsewhere
+      if (detailDialog.open) detailDialog.close();
+      return;
+    }
+    $("detail-title").textContent = c.name;
+    const state = el("span", "c-status " + c.ui.colour);
+    state.append(el("span", "dot"), el("span", "", c.state));
+    $("detail-state").replaceChildren(state);
+    $("detail-image").textContent = c.image + " \u00b7 " + c.id.slice(0, 12);
+    renderMeasures(c);
+
+    $("delete-name").textContent = c.name;
+    const blocked = c.is_self ? "Jadock cannot delete its own container."
+      : c.running ? "This container is running. Stop it before deleting it." : "";
+    $("delete-note").textContent = blocked;
+    $("delete-note").hidden = !blocked;
+    $("delete-input").disabled = Boolean(blocked) || deleting;
+    updateDeleteButton();
+  }
+
+  async function deleteContainer() {
+    const c = currentDetail();
+    if (!c || $("delete-btn").disabled) return;
+    deleting = true;
+    $("delete-btn").textContent = "Deleting\u2026";
+    renderDetail();
+    try {
+      await request("/api/containers/" + encodeURIComponent(c.id) + "/delete", "POST", { confirm_name: $("delete-input").value });
+      detailDialog.close();
+      notify("Deleted " + c.name + ".");
+    } catch (err) {
+      $("delete-error").textContent = err.message; // Docker's own message, e.g. a paused container
+      $("delete-error").hidden = false;
+    } finally {
+      deleting = false;
+      $("delete-btn").textContent = "Delete container";
+      await refresh();
+    }
+  }
+
+  $("delete-input").addEventListener("input", () => { $("delete-error").hidden = true; updateDeleteButton(); });
+  $("delete-input").addEventListener("keydown", (e) => { if (e.key === "Enter") deleteContainer(); });
+  $("delete-btn").addEventListener("click", deleteContainer);
+  $("delete-cancel").addEventListener("click", () => detailDialog.close());
+  $("detail-close").addEventListener("click", () => detailDialog.close());
+  detailDialog.addEventListener("close", () => { detailId = null; $("delete-input").value = ""; });
+
+  // ---- settings page ----
+  function fmtSetting(f, v) {
+    if (f.kind === "bool") return v ? "on" : "off";
+    return v + (f.unit ? " " + f.unit : "");
+  }
+
+  function updateModeBadge() {
+    const badge = $("mode");
+    if (!settings) { badge.hidden = true; return; }
+    const dry = settings.values.dry_run;
+    badge.hidden = false;
+    badge.className = "mode " + (dry ? "dry" : "live");
+    badge.textContent = dry ? "Dry run: nothing is stopped" : "Auto-stop is active";
+  }
+
+  function updateSettingsState() {
+    const n = Object.keys(draft).length;
+    $("settings-state").textContent = invalid.size ? "Fix the highlighted values" : n ? n + (n === 1 ? " unsaved change" : " unsaved changes") : "No changes";
+    $("settings-save").disabled = n === 0 || invalid.size > 0;
+    $("settings-discard").disabled = n === 0;
+  }
+
+  function fieldRow(f) {
+    const saved = settings.values[f.name];
+    const value = f.name in draft ? draft[f.name] : saved;
+    const row = el("div", "set-row" + (f.name in draft ? " changed" : ""));
+    const id = "set-" + f.name;
+
+    const text = el("div");
+    const label = el("label", "set-label", f.label);
+    label.htmlFor = id;
+    text.append(label, el("p", "set-help", f.help));
+    const meta = el("div", "set-meta");
+    if (settings.overridden.includes(f.name)) meta.appendChild(el("span", "badge", "modified"));
+    meta.appendChild(document.createTextNode("Default: " + fmtSetting(f, settings.defaults[f.name])));
+    text.appendChild(meta);
+    const warn = el("div", "set-warn", "Idle containers with jadock.autostop=true will really be stopped.");
+    warn.hidden = !(f.name === "dry_run" && value === false);
+    if (f.name === "dry_run") text.appendChild(warn);
+
+    const control = el("div", "set-control");
+    const input = el("input");
+    input.id = id;
+    if (f.kind === "bool") {
+      input.type = "checkbox";
+      input.className = "switch";
+      input.setAttribute("role", "switch");
+      input.checked = Boolean(value);
+    } else {
+      input.type = "number";
+      input.step = f.kind === "int" ? "1" : "any";
+      if (f.min !== null) input.min = f.min;
+      if (f.max !== null) input.max = f.max;
+      input.value = value;
+    }
+    input.addEventListener("input", () => {
+      const next = f.kind === "bool" ? input.checked : input.valueAsNumber;
+      if (f.kind !== "bool" && (Number.isNaN(next) || !input.checkValidity())) invalid.add(f.name); else invalid.delete(f.name);
+      if (!invalid.has(f.name)) {
+        if (next === saved) delete draft[f.name]; else draft[f.name] = next;
+      }
+      row.classList.toggle("changed", f.name in draft);
+      if (f.name === "dry_run") warn.hidden = next !== false;
+      updateSettingsState();
+    });
+    control.appendChild(input);
+    if (f.kind !== "bool" && f.unit) control.appendChild(el("span", "", f.unit));
+    row.append(text, control);
+    return row;
+  }
+
+  function renderSettings() {
+    if (!settings) return;
+    invalid.clear();
+    const groups = new Map();
+    for (const f of settings.fields) {
+      if (!groups.has(f.group)) groups.set(f.group, []);
+      groups.get(f.group).push(f);
+    }
+    const sections = [];
+    for (const [name, fields] of groups) {
+      const section = el("section", "set-group");
+      section.appendChild(el("h2", "", name));
+      for (const f of fields) section.appendChild(fieldRow(f));
+      sections.push(section);
+    }
+    $("settings-groups").replaceChildren(...sections);
+    updateSettingsState();
+    updateModeBadge();
+  }
+
+  async function loadSettings() {
+    try {
+      settings = await request("/api/settings");
+      if (page === "settings") renderSettings(); else updateModeBadge();
+    } catch (err) {
+      if (page === "settings") showError("Could not load settings", err.message);
+    }
+  }
+
+  async function saveSettings() {
+    if (draft.dry_run === false) {
+      const ok = await confirmBox({
+        title: "Turn off dry run?",
+        text: "Jadock will really stop idle containers that have jadock.autostop=true, after their idle time has passed.",
+        ok: "Turn off dry run", danger: true,
+      });
+      if (!ok) return;
+    }
+    try {
+      settings = await request("/api/settings", "POST", { values: draft });
+      draft = {};
+      renderSettings();
+      notify("Settings saved.");
+    } catch (err) {
+      showError("Could not save settings", err.message);
+    }
+  }
+
+  async function resetSettings() {
+    const ok = await confirmBox({
+      title: "Reset all settings?",
+      text: "Every value goes back to its default (the environment / Compose value). Container labels are not affected.",
+      ok: "Reset to defaults",
+    });
+    if (!ok) return;
+    try {
+      settings = await request("/api/settings/reset", "POST");
+      draft = {};
+      renderSettings();
+      notify("Settings reset to defaults.");
+    } catch (err) {
+      showError("Could not reset settings", err.message);
+    }
+  }
+
+  $("settings-save").addEventListener("click", saveSettings);
+  $("settings-reset").addEventListener("click", resetSettings);
+  $("settings-discard").addEventListener("click", () => { draft = {}; renderSettings(); });
+
+  // ---- start ----
   applyTheme(document.documentElement.dataset.theme === "light" ? "light" : "dark");
   applyView(store.get("jadock.view") === "list" ? "list" : "cards");
   setInterval(() => { if (!document.hidden) refresh(); }, POLL_MS);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+  showPage(location.hash === "#settings" ? "settings" : "containers");
+  loadSettings();
   refresh();
 })();
 </script>

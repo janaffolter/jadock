@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
 from contextlib import asynccontextmanager
@@ -16,10 +17,11 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import __version__
-from .config import Settings
+from .config import Settings, SettingsError
 from .controller import Controller
 from .docker_client import ContainerInfo, ContainerRef, JadockError, is_running
 from .links import build_links
+from .settings_store import SettingsStore
 from .storage import Storage
 
 log = logging.getLogger(__name__)
@@ -45,6 +47,7 @@ class Backend(Protocol):
     def list_containers(self) -> list[ContainerInfo]: ...
     def start(self, ref: str) -> ContainerRef: ...
     def stop(self, ref: str, timeout: int) -> ContainerRef: ...
+    def remove(self, ref: str, confirm_name: str) -> ContainerRef: ...
 
 
 # --- pure helpers (unit-tested) ---------------------------------------------------
@@ -73,7 +76,7 @@ def display_order(containers: list[ContainerInfo]) -> list[ContainerInfo]:
     return sorted(containers, key=lambda c: (not c.running, natural_key(c.name), c.name))
 
 
-def serialize(c: ContainerInfo) -> dict[str, Any]:
+def serialize(c: ContainerInfo, measures: dict[str, Any] | None = None) -> dict[str, Any]:
     return {
         "id": c.id,
         "name": c.name,
@@ -87,6 +90,8 @@ def serialize(c: ContainerInfo) -> dict[str, Any]:
         # extra field: "Open" links for running containers, Jadock itself included
         # ({host} is filled in by the browser)
         "links": build_links(c.ports, c.labels) if c.running else [],
+        # extra field: last measured CPU / memory / I/O, or null when Jadock has no measurement for it
+        "measures": (measures or {}).get(c.id),
     }
 
 
@@ -101,7 +106,9 @@ def create_app(
     service: Backend,
     storage: Storage,
     controller: Controller | None = None,
+    store: SettingsStore | None = None,
 ) -> FastAPI:
+    store = store or SettingsStore(settings, storage)
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         if controller is not None:
@@ -151,6 +158,10 @@ def create_app(
     async def _http_error(_: Request, exc: StarletteHTTPException) -> JSONResponse:
         return error(exc.status_code, str(exc.detail))
 
+    @app.exception_handler(SettingsError)
+    async def _settings_error(_: Request, exc: SettingsError) -> JSONResponse:
+        return error(422, str(exc))
+
     @app.exception_handler(RequestValidationError)
     async def _validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
         return error(422, "Invalid container id or name.")
@@ -172,18 +183,27 @@ def create_app(
     @app.get("/api/containers")
     async def list_containers() -> list[dict[str, Any]]:
         containers = await asyncio.to_thread(service.list_containers)
-        return [serialize(c) for c in display_order(containers)]
+        snapshot = controller.measures_snapshot() if controller is not None else {}
+        return [serialize(c, snapshot) for c in display_order(containers)]
 
-    def perform(action: str, ref: str) -> ContainerRef:
+    def perform(action: str, ref: str, confirm_name: str = "") -> ContainerRef:
         """Blocking: runs in a worker thread."""
         try:
-            target = service.start(ref) if action == "start" else service.stop(ref, timeout=0)  # manual stop: immediate
+            if action == "start":
+                target = service.start(ref)
+            elif action == "stop":
+                target = service.stop(ref, timeout=0)  # manual stop: immediate
+            else:
+                target = service.remove(ref, confirm_name)
         except Exception as exc:
             _audit(storage, ref, ref, action, False, str(exc))
             raise
         _audit(storage, target.id, target.name, action, True, None)
-        if action == "start" and controller is not None:
-            controller.note_start(target.id, "ui")
+        if controller is not None:
+            if action == "start":
+                controller.note_start(target.id, "ui")
+            elif action == "delete":
+                controller.forget(target.id)
         return target
 
     @app.post("/api/containers/{ref}/start", dependencies=[Depends(require_csrf)])
@@ -196,7 +216,45 @@ def create_app(
         target = await asyncio.to_thread(perform, "stop", ref)
         return {"ok": True, "action": "stop", "id": target.id, "name": target.name}
 
+    @app.post("/api/containers/{ref}/delete", dependencies=[Depends(require_csrf)])
+    async def delete_container(request: Request, ref: str = PathParam(pattern=CONTAINER_REF)) -> dict[str, Any]:
+        body = await read_json(request)
+        confirm = body.get("confirm_name") if isinstance(body, dict) else None
+        if not isinstance(confirm, str) or not confirm:
+            raise JadockError(400, "confirm_name (the container name) is required.")
+        target = await asyncio.to_thread(perform, "delete", ref, confirm)
+        return {"ok": True, "action": "delete", "id": target.id, "name": target.name}
+
+    # -- settings ---------------------------------------------------------------
+    @app.get("/api/settings")
+    async def get_settings() -> dict[str, Any]:
+        return store.describe()
+
+    @app.post("/api/settings", dependencies=[Depends(require_csrf)])
+    async def save_settings(request: Request) -> dict[str, Any]:
+        body = await read_json(request)
+        values = body.get("values") if isinstance(body, dict) else None
+        if not isinstance(values, dict) or not values:
+            raise JadockError(400, 'Expected a JSON body like {"values": {"dry_run": false}}.')
+        await asyncio.to_thread(store.update, values)
+        return store.describe()
+
+    @app.post("/api/settings/reset", dependencies=[Depends(require_csrf)])
+    async def reset_settings() -> dict[str, Any]:
+        await asyncio.to_thread(store.reset)
+        return store.describe()
+
     return app
+
+
+async def read_json(request: Request, limit: int = 16_384) -> Any:
+    raw = await request.body()
+    if len(raw) > limit:
+        raise JadockError(413, "Request body too large.")
+    try:
+        return json.loads(raw or b"null")
+    except ValueError:
+        raise JadockError(400, "Invalid JSON body.") from None
 
 
 def _audit(storage: Storage, cid: str, name: str, action: str, ok: bool, err: str | None) -> None:

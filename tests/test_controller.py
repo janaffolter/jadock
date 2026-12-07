@@ -96,7 +96,7 @@ def test_not_opted_in_or_protected_is_never_touched():
 
 def test_start_grace_period_blocks_auto_stop():
     ctl, docker, storage, clock = make(dry_run=False)
-    ctl._settings = Settings(dry_run=False, db_path=":memory:", grace_minutes=10)
+    ctl._store.update({"grace_minutes": 10})  # changed live, as from the settings page
     ctl.note_start(CID, "ui")
     run_ticks(ctl, clock, 12)  # idle after 1 min, but grace lasts 10 min
     assert docker.stopped == []
@@ -124,3 +124,35 @@ def test_start_after_the_window_is_not_a_false_positive():
     clock.t += 600
     ctl.note_start(CID, "ui")
     assert storage.recent_feedback() == []
+
+
+# --- measures kept for the container pop-up -------------------------------------------------------------------
+def test_controller_keeps_last_measured_values_only_for_sampled_containers():
+    ctl, docker, storage, clock = make(dry_run=True)
+    assert ctl.measures_snapshot() == {}  # nothing measured yet: nothing to show
+    docker.cpu_pct = 4.0
+    run_ticks(ctl, clock, 3)
+    m = ctl.measures_snapshot()[CID]
+    assert abs(m["cpu_percent"] - 4.0) < 0.01 and m["net_bps"] == 0.0 and m["blk_bps"] == 0.0
+    assert m["memory_bytes"] is None  # this fake reports no memory: unknown stays unknown, not 0
+    clock.t += 5
+    assert abs(ctl.measures_snapshot()[CID]["age_s"] - 25) < 1  # 20 s left by run_ticks + 5 s
+    docker.info = ContainerInfo(CID, "web", "nginx", "exited", docker.info.labels, False, docker.info.policy)
+    ctl.tick()
+    assert ctl.measures_snapshot() == {}  # stopped: the old numbers are dropped
+
+
+def test_forget_drops_everything_about_a_deleted_container():
+    ctl, docker, storage, clock = make(dry_run=True)
+    run_ticks(ctl, clock, 3)
+    ctl.forget(CID)
+    assert ctl.measures_snapshot() == {}
+
+
+def test_controller_follows_settings_changed_while_running():
+    ctl, docker, storage, clock = make(dry_run=True)
+    run_ticks(ctl, clock, 5)
+    assert len(storage.recent_actions()) == 1  # dry-run
+    ctl._store.update({"dry_run": False})
+    run_ticks(ctl, clock, 6)
+    assert docker.stopped  # the very next idle window really stops it

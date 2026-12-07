@@ -8,13 +8,16 @@ from .config import Settings
 from .controller import Controller
 from .docker_client import DockerService, make_client
 from .learning import LearnParams, LearningEngine
+from .settings_store import SettingsStore
 from .storage import Storage
 
 
 def build_app(settings: Settings | None = None) -> FastAPI:
-    settings = settings or Settings.from_env()
-    storage = Storage(settings.db_path)
-    service = DockerService(lambda: make_client(settings), settings.self_id)
-    learning = LearningEngine(storage, LearnParams.from_settings(settings), enabled=settings.learning)
-    controller = Controller(settings, service, storage, learning)
-    return create_app(settings, service, storage, controller)
+    base = settings or Settings.from_env()  # environment = the defaults
+    storage = Storage(base.db_path)
+    store = SettingsStore(base, storage)  # + whatever was saved from the settings page
+    service = DockerService(lambda: make_client(base), base.self_id, lambda: store.current.policy_defaults)
+    learning = LearningEngine(storage, LearnParams.from_settings(store.current), enabled=store.current.learning)
+    store.subscribe(lambda s: learning.configure(LearnParams.from_settings(s), s.learning))
+    controller = Controller(store, service, storage, learning)
+    return create_app(base, service, storage, controller, store=store)

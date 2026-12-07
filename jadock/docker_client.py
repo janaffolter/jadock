@@ -9,7 +9,7 @@ from typing import Any, Callable, Mapping
 
 import docker
 
-from .config import ContainerPolicy, Settings, parse_policy
+from .config import ContainerPolicy, PolicyDefaults, Settings, parse_policy
 from .learning import container_key
 from .links import PortMapping, parse_ports
 
@@ -78,8 +78,14 @@ def _short_image(image: str) -> str:
 class DockerService:
     """All Docker access lives here. Methods block: call them from a worker thread."""
 
-    def __init__(self, client_factory: Callable[[], docker.DockerClient], self_id: str | None) -> None:
+    def __init__(
+        self,
+        client_factory: Callable[[], docker.DockerClient],
+        self_id: str | None,
+        defaults_provider: Callable[[], PolicyDefaults] | None = None,
+    ) -> None:
         self._factory = client_factory
+        self._defaults = defaults_provider or PolicyDefaults
         self._client: docker.DockerClient | None = None
         self._client_lock = threading.Lock()
         self._self_id = (self_id or "").strip().lower() or None
@@ -107,6 +113,7 @@ class DockerService:
     # -- queries -----------------------------------------------------------
     def list_containers(self) -> list[ContainerInfo]:
         raw = self.client.api.containers(all=True)
+        defaults = self._defaults()  # editable on the settings page
         infos = []
         for item in raw:
             cid = item["Id"]
@@ -120,7 +127,7 @@ class DockerService:
                     state=str(item.get("State") or "unknown").lower(),
                     labels=labels,
                     is_self=self.is_self(cid, name),
-                    policy=parse_policy(labels),
+                    policy=parse_policy(labels, defaults),
                     ports=parse_ports(item.get("Ports")),
                 )
             )
@@ -147,6 +154,20 @@ class DockerService:
         if target.is_self:
             raise JadockError(409, "Jadock cannot stop its own container.")
         self.client.api.stop(target.id, timeout=timeout)
+        return target
+
+    def remove(self, ref: str, confirm_name: str) -> ContainerRef:
+        """Delete a container. The caller must repeat the container's exact name as confirmation.
+
+        Never forces: a running container must be stopped first (Docker refuses and says so).
+        Volumes are kept.
+        """
+        target = self.resolve(ref)
+        if target.is_self:
+            raise JadockError(409, "Jadock cannot delete its own container.")
+        if confirm_name != target.name:
+            raise JadockError(400, "The confirmation text does not match the container name.")
+        self.client.api.remove_container(target.id, v=False, force=False)
         return target
 
     # -- events ------------------------------------------------------------

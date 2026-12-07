@@ -194,6 +194,11 @@ class LearningEngine:
         self._last_update: dict[str, float] = {}
         self._lock = threading.Lock()
 
+    def configure(self, params: LearnParams, enabled: bool) -> None:
+        """Apply changed settings (called from the settings page)."""
+        self.params = params
+        self.enabled = enabled
+
     # recording happens from day one, whether or not learning is enabled/active
     def record(
         self, container_id: str, key: str, wall: float, mono: float,

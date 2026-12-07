@@ -74,6 +74,49 @@ def extract_counters(stats: Mapping[str, Any]) -> IoCounters:
     return IoCounters(rx, tx, read, write)
 
 
+def memory_usage(stats: Mapping[str, Any]) -> tuple[int | None, int | None]:
+    """(bytes in use, limit in bytes), like `docker stats`: the page cache is not counted as used."""
+    mem = stats.get("memory_stats") or {}
+    usage = mem.get("usage")
+    if usage is None:
+        return None, None
+    detail = mem.get("stats") or {}
+    cache = detail.get("inactive_file")  # cgroup v2
+    if cache is None:
+        cache = detail.get("total_inactive_file")  # cgroup v1
+    if cache is None:
+        cache = detail.get("cache", 0)  # older engines
+    used = max(int(usage) - int(cache or 0), 0)
+    limit = mem.get("limit")
+    return used, (int(limit) if limit else None)
+
+
+@dataclass(frozen=True)
+class Measure:
+    """The last values Jadock measured for one container. Any field may be unknown (None)."""
+
+    ts: float  # wall clock
+    cpu_pct: float | None = None  # percent of ONE core
+    mem_bytes: int | None = None
+    mem_limit_bytes: int | None = None
+    net_bps: float | None = None  # rx + tx
+    blk_bps: float | None = None  # read + write
+
+    @property
+    def is_empty(self) -> bool:
+        return all(v is None for v in (self.cpu_pct, self.mem_bytes, self.net_bps, self.blk_bps))
+
+    def to_api(self, now: float) -> dict[str, Any]:
+        return {
+            "cpu_percent": self.cpu_pct,
+            "memory_bytes": self.mem_bytes,
+            "memory_limit_bytes": self.mem_limit_bytes,
+            "net_bps": self.net_bps,
+            "blk_bps": self.blk_bps,
+            "age_s": max(0.0, now - self.ts),
+        }
+
+
 def counter_delta(prev: int | None, cur: int) -> int | None:
     """Delta of a monotonic counter; None when unknown or after a reset (cur < prev)."""
     if prev is None or cur < prev:
