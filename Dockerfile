@@ -1,6 +1,6 @@
 # Multi-arch friendly: python:3.12-slim is published for amd64 and arm64 and all
 # dependencies are pure-Python or ship manylinux wheels, so nothing is compiled.
-#   docker buildx build --platform linux/amd64,linux/arm64 -t napdock:0.4.0 .
+#   docker buildx build --platform linux/amd64,linux/arm64 -t napdock:0.4.1 .
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -20,6 +20,8 @@ RUN groupadd --system --gid 10001 napdock \
  && mkdir /data && chown napdock:napdock /data
 
 COPY napdock ./napdock
+# Logo and favicon of the web page (served at /napdock-emblem.png)
+COPY assets/napdock-emblem.png ./napdock/static/napdock-emblem.png
 # Source files must be readable by the non-root user, whatever their mode on the host.
 RUN chmod -R a+rX /app
 

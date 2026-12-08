@@ -3,7 +3,7 @@ services:
     build: .
     # Built from this folder by default. To run the published image instead:
     #   NAPDOCK_IMAGE=ghcr.io/janaffolter/napdock:latest docker compose up -d --no-build --pull always napdock
-    image: ${NAPDOCK_IMAGE:-napdock:0.4.0}
+    image: ${NAPDOCK_IMAGE:-napdock:0.4.1}
     container_name: napdock
     restart: unless-stopped
     ports:

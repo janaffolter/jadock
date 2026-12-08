@@ -13,7 +13,7 @@ import docker.errors
 import requests
 from fastapi import Depends, FastAPI, Header, Path as PathParam, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import __version__
@@ -28,6 +28,7 @@ from .storage import Storage
 log = logging.getLogger(__name__)
 
 CSRF_HEADER = "X-Napdock"
+EMBLEM_NAME = "napdock-emblem.png"
 INDEX_HTML = (Path(__file__).parent / "static" / "index.html").read_text(encoding="utf-8").replace("__VERSION__", __version__)
 CONTAINER_REF = r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"  # container id or name
 SECURITY_HEADERS = {
@@ -37,7 +38,7 @@ SECURITY_HEADERS = {
     "Referrer-Policy": "no-referrer",
     "Content-Security-Policy": (
         "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
-        "img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+        "img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     ),
 }
 
@@ -50,6 +51,15 @@ class Backend(Protocol):
     def start(self, ref: str) -> ContainerRef: ...
     def stop(self, ref: str, timeout: int) -> ContainerRef: ...
     def remove(self, ref: str, confirm_name: str) -> ContainerRef: ...
+
+
+def find_emblem() -> Path | None:
+    """The page logo / favicon: assets/napdock-emblem.png (copied into the image at build time)."""
+    here = Path(__file__).parent
+    for candidate in (here / "static" / EMBLEM_NAME, here.parent / "assets" / EMBLEM_NAME):  # image, source checkout
+        if candidate.is_file():
+            return candidate
+    return None
 
 
 # --- pure helpers (unit-tested) ---------------------------------------------------
@@ -179,6 +189,13 @@ def create_app(
     @app.get("/", response_class=HTMLResponse)
     async def index() -> str:
         return INDEX_HTML
+
+    @app.get("/napdock-emblem.png")
+    async def emblem() -> FileResponse:
+        path = find_emblem()
+        if path is None:
+            raise NapdockError(404, "assets/napdock-emblem.png was not found.")
+        return FileResponse(path, media_type="image/png", headers={"Cache-Control": "public, max-age=3600"})
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:

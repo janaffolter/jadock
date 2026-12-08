@@ -1,6 +1,6 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="logos/napdock-logo-dbg.jpg">
+    <source media="(prefers-color-scheme: dark)" srcset="logos/napdock-logo-dbg.jpeg">
     <img src="logos/napdock-logo-wbg.jpeg" alt="Napdock: Mini Docker Admin / Idle Optimizer" width="480">
   </picture>
 </p>
@@ -66,6 +66,8 @@ docker compose up -d --build
 
 Then open <http://127.0.0.1:8080>.
 
+The page's logo and favicon are `assets/napdock-emblem.png`; the build copies that file into the image, so replace it and rebuild to change the logo.
+
 The Compose file builds the image from the `Dockerfile` (`python:3.12-slim`, non-root user, health check), starts Napdock, and also starts
 `napdock-demo-web`, a small nginx container you can use to try the **Auto-stop** checkbox.
 Napdock is published on `127.0.0.1` only; see [Security notes](#security-notes) before changing that.
@@ -77,8 +79,8 @@ Add `--no-cache` to force a full rebuild.
 You can also build the image by hand, for several architectures if you wish:
 
 ```bash
-docker build -t napdock:0.4.0 .
-docker buildx build --platform linux/amd64,linux/arm64 -t napdock:0.4.0 .
+docker build -t napdock:0.4.1 .
+docker buildx build --platform linux/amd64,linux/arm64 -t napdock:0.4.1 .
 ```
 
 ### Or use the ready-made image from GHCR

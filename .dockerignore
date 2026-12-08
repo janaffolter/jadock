@@ -6,7 +6,9 @@
 .venv
 README.md
 __pycache__
-assets
 logos
 redeploy.sh
 tests
+# only the emblem is needed from assets/ (page logo and favicon)
+assets/*
+!assets/napdock-emblem.png

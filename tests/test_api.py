@@ -119,7 +119,10 @@ def test_natural_key_is_case_insensitive_and_numeric_aware():
 # --- page: sidebar layout with the Napdock logo ----------------------------------------------
 def test_page_has_logo_sidebar_filters_search_and_theme_toggle():
     from napdock.api import INDEX_HTML
-    assert INDEX_HTML.count("data:image/png;base64,") >= 2  # embedded emblem + favicon (CSP allows img-src data:)
+    # logo and favicon both come from assets/napdock-emblem.png, served at /napdock-emblem.png
+    assert 'rel="icon" type="image/png" href="/napdock-emblem.png"' in INDEX_HTML
+    assert 'class="emblem" src="/napdock-emblem.png"' in INDEX_HTML
+    assert "data:image" not in INDEX_HTML
     for marker in ('data-filter="all"', 'data-filter="running"', 'data-filter="stopped"', 'data-filter="autostop"',
                    'id="search"', 'id="theme-btn"', "Mini Docker Admin / Idle Optimizer"):
         assert marker in INDEX_HTML, marker
@@ -143,3 +146,42 @@ def test_page_has_the_auto_stop_checkbox_column_right_after_status():
     assert INDEX_HTML.index("c-autostop") < INDEX_HTML.index('"c-name"')
     assert "item.append(status, autoCell, nameCell" in INDEX_HTML  # cell order: status, auto-stop, name, ...
     assert '/autostop", "POST", { enabled }' in INDEX_HTML and 'autoBox.type = "checkbox"' in INDEX_HTML
+
+
+# --- emblem: page logo and favicon ---------------------------------------------------------------------
+PNG = b"\x89PNG\r\n\x1a\n" + b"fake-image-bytes"
+
+
+def test_emblem_is_served_from_the_assets_file(client, monkeypatch, tmp_path):
+    f = tmp_path / "napdock-emblem.png"
+    f.write_bytes(PNG)
+    monkeypatch.setattr("napdock.api.find_emblem", lambda: f)
+    r = client.get("/napdock-emblem.png")
+    assert r.status_code == 200 and r.content == PNG
+    assert r.headers["content-type"] == "image/png" and "max-age" in r.headers["cache-control"]
+    assert "img-src 'self'" in r.headers["content-security-policy"]  # the page may load its own images
+
+
+def test_missing_emblem_is_a_clean_404(client, monkeypatch):
+    monkeypatch.setattr("napdock.api.find_emblem", lambda: None)
+    r = client.get("/napdock-emblem.png")
+    assert r.status_code == 404 and "napdock-emblem.png" in r.json()["error"]
+
+
+def test_find_emblem_looks_in_the_image_folder_then_the_source_checkout(monkeypatch, tmp_path):
+    import napdock.api as api
+    pkg = tmp_path / "napdock"; (pkg / "static").mkdir(parents=True); (tmp_path / "assets").mkdir()
+    monkeypatch.setattr(api, "__file__", str(pkg / "api.py"))
+    assert api.find_emblem() is None
+    (tmp_path / "assets" / "napdock-emblem.png").write_bytes(b"from assets")
+    assert api.find_emblem() == tmp_path / "assets" / "napdock-emblem.png"      # source checkout
+    (pkg / "static" / "napdock-emblem.png").write_bytes(b"from image")
+    assert api.find_emblem() == pkg / "static" / "napdock-emblem.png"           # Docker image wins
+
+
+def test_dockerfile_and_dockerignore_ship_exactly_the_emblem():
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parent.parent
+    assert "COPY assets/napdock-emblem.png ./napdock/static/napdock-emblem.png" in (root / "Dockerfile").read_text()
+    lines = (root / ".dockerignore").read_text().splitlines()
+    assert lines.index("assets/*") < lines.index("!assets/napdock-emblem.png")  # exception comes after the exclusion
