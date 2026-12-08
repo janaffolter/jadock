@@ -1,8 +1,8 @@
 import pytest
 
-from jadock.api import check_csrf_header, ui_for_state
+from napdock.api import check_csrf_header, ui_for_state
 
-H = {"X-Jadock": "1"}
+H = {"X-Napdock": "1"}
 
 
 # --- state -> colour/button mapping -----------------------------------------------------
@@ -18,11 +18,11 @@ def test_everything_else_is_down_red_start(state):
 
 
 def test_static_page_uses_the_same_button_words_and_polls_every_3s():
-    from jadock.api import INDEX_HTML
-    assert "POLL_MS = 3000" in INDEX_HTML and "c.ui.button" in INDEX_HTML and "X-Jadock" in INDEX_HTML
+    from napdock.api import INDEX_HTML
+    assert "POLL_MS = 3000" in INDEX_HTML and "c.ui.button" in INDEX_HTML and "X-Napdock" in INDEX_HTML
 
 
-# --- X-Jadock header ----------------------------------------------------------------------
+# --- X-Napdock header ----------------------------------------------------------------------
 @pytest.mark.parametrize("value,ok", [("1", True), (None, False), ("", False), ("0", False), ("true", False)])
 def test_check_csrf_header(value, ok):
     assert check_csrf_header(value) is ok
@@ -31,8 +31,8 @@ def test_check_csrf_header(value, ok):
 @pytest.mark.parametrize("action", ["start", "stop"])
 def test_post_without_header_is_403_and_touches_nothing(client, service, action):
     r = client.post(f"/api/containers/web/{action}")
-    assert r.status_code == 403 and "X-Jadock" in r.json()["error"]
-    assert client.post(f"/api/containers/web/{action}", headers={"X-Jadock": "0"}).status_code == 403
+    assert r.status_code == 403 and "X-Napdock" in r.json()["error"]
+    assert client.post(f"/api/containers/web/{action}", headers={"X-Napdock": "0"}).status_code == 403
     assert service.calls == []
 
 
@@ -48,8 +48,8 @@ def test_state_changing_endpoints_are_post_only(client):
     assert r.status_code == 405 and "error" in r.json()
 
 
-def test_stopping_jadock_itself_is_refused(client):
-    r = client.post("/api/containers/jadock/stop", headers=H)
+def test_stopping_napdock_itself_is_refused(client):
+    r = client.post("/api/containers/napdock/stop", headers=H)
     assert r.status_code == 409 and "own container" in r.json()["error"]
 
 
@@ -57,7 +57,7 @@ def test_stopping_jadock_itself_is_refused(client):
 def test_list_has_the_documented_fields(client):
     data = client.get("/api/containers").json()
     by_name = {c["name"]: c for c in data}
-    web, db, me = by_name["web"], by_name["db"], by_name["jadock"]
+    web, db, me = by_name["web"], by_name["db"], by_name["napdock"]
     assert {"id", "name", "image", "state", "running", "is_self", "autostop", "protected"} <= web.keys()
     assert web["running"] is True and web["autostop"] is True and web["protected"] is False
     assert db["running"] is False and db["protected"] is True
@@ -65,12 +65,12 @@ def test_list_has_the_documented_fields(client):
 
 
 def test_healthz_and_index(client):
-    from jadock import __version__
+    from napdock import __version__
     assert client.get("/healthz").json() == {"status": "ok", "version": __version__}
     r = client.get("/")
-    assert r.status_code == 200 and "Jadock" in r.text
-    from jadock import __version__
-    assert f"Jadock {__version__}" in r.text and "__VERSION__" not in r.text
+    assert r.status_code == 200 and "Napdock" in r.text
+    from napdock import __version__
+    assert f"Napdock {__version__}" in r.text and "__VERSION__" not in r.text
     assert "frame-ancestors 'none'" in r.headers["content-security-policy"]
 
 
@@ -110,15 +110,15 @@ def test_running_first_then_stopped_each_in_alphanumeric_order(client, service):
 
 
 def test_natural_key_is_case_insensitive_and_numeric_aware():
-    from jadock.api import natural_key
+    from napdock.api import natural_key
     assert natural_key("web2") < natural_key("web10") < natural_key("Xylo")
     assert natural_key("Apple") < natural_key("banana")
     assert natural_key("1app") < natural_key("app")  # digits-first names do not crash the comparison
 
 
-# --- page: Headlamp-style layout with the Jadock logo ----------------------------------------------
+# --- page: sidebar layout with the Napdock logo ----------------------------------------------
 def test_page_has_logo_sidebar_filters_search_and_theme_toggle():
-    from jadock.api import INDEX_HTML
+    from napdock.api import INDEX_HTML
     assert INDEX_HTML.count("data:image/png;base64,") >= 2  # embedded emblem + favicon (CSP allows img-src data:)
     for marker in ('data-filter="all"', 'data-filter="running"', 'data-filter="stopped"', 'data-filter="autostop"',
                    'id="search"', 'id="theme-btn"', "Mini Docker Admin / Idle Optimizer"):
@@ -128,7 +128,7 @@ def test_page_has_logo_sidebar_filters_search_and_theme_toggle():
 
 
 def test_page_has_settings_gear_container_pop_up_and_delete_guard():
-    from jadock.api import INDEX_HTML
+    from napdock.api import INDEX_HTML
     for marker in ('id="settings-btn"', 'id="settings-view"', 'id="detail-dialog"', "Last measured values",
                    'id="delete-input"', 'id="delete-btn"', "confirm_name", 'class="name-link"' if False else "name-link",
                    "/api/settings", "#settings"):
@@ -138,7 +138,7 @@ def test_page_has_settings_gear_container_pop_up_and_delete_guard():
 
 
 def test_page_has_the_auto_stop_checkbox_column_right_after_status():
-    from jadock.api import INDEX_HTML
+    from napdock.api import INDEX_HTML
     assert "<span>Status</span><span>Auto-stop</span><span>Name</span>" in INDEX_HTML  # header order
     assert INDEX_HTML.index("c-autostop") < INDEX_HTML.index('"c-name"')
     assert "item.append(status, autoCell, nameCell" in INDEX_HTML  # cell order: status, auto-stop, name, ...

@@ -1,277 +1,225 @@
-<p align="center"><img src="assets/jadock-logo.jpeg" alt="Jadock: Mini Docker Admin / Idle Optimizer" width="520"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="logos/napdock-logo-dbg.jpg">
+    <img src="logos/napdock-logo-wbg.jpeg" alt="Napdock: Mini Docker Admin / Idle Optimizer" width="480">
+  </picture>
+</p>
 
-# Jadock
+# Napdock
 
-One small container that gives you **a web page to start/stop any Docker container on the
-local host** and **a controller that stops idle containers automatically** (you tick the **Auto-stop** checkbox per
-container), with a **learning function** that tightens the idle thresholds from observed
-behaviour.
+**Mini Docker Admin / Idle Optimizer.** One small container that gives you a web page to start, stop and
+inspect the Docker containers on your machine, and puts the idle ones to sleep for you.
 
-For laptops and small home servers running plain Docker / Compose. Not for Swarm or Kubernetes.
+## Purpose
 
-> **MVP warning:** no authentication, raw `docker.sock`, plain HTTP. Read [Accepted MVP risks](#accepted-mvp-risks).
+Containers you start "for a moment" tend to keep running: a database for a side project, a self-hosted app you
+use twice a week, a test stack from last month. On a laptop or a small home server they quietly eat CPU,
+memory and battery.
 
-## Quick start (install or update)
+Napdock solves two small problems:
 
-Everything ships as **one zip** containing the whole project, including the files that did not
-change. The same two commands install it the first time and update it later:
+1. **A simple control panel.** A web page lists every container on the host. You start or stop one with a
+   click, open its web interface with one more, and delete it when you are done with it.
+2. **Idle containers stop themselves.** Tick the **Auto-stop** checkbox on the containers you want Napdock to
+   watch. When one has been quiet (low CPU, optionally low network and disk activity) for long enough, Napdock
+   stops it gracefully. Start it again from the page whenever you need it.
+
+Napdock can also **learn** how quiet each container usually is, so its idle threshold fits the container
+instead of being one fixed number for everything.
+
+It is made for people running plain **Docker or Docker Compose** on a laptop or home server. It is not for Swarm or Kubernetes.
+
+> **Read the [security notes](#security-notes) first.** Napdock has no login, talks to Docker through the raw
+> `docker.sock`, and serves plain HTTP. It is meant to be reachable from your own machine only.
+
+### What you get
+
+* **Container list** with name, image and state. Running containers first, then stopped ones, each in alphanumeric order.
+  Switch between **cards** and **list**, filter by name or image, and use the **dark or light** theme.
+* **Start / Stop** buttons (a manual stop is immediate) and an **Open** link for every running container that publishes a web port.
+* **Auto-stop checkbox** per container (the column right after the status), saved in the database.
+* **Container pop-up** (click a name): last measured CPU, memory and I/O, and a guarded **delete** that requires typing the container name.
+* **Settings page** (the gear button) for the default values, applied immediately.
+* **Dry run by default:** at first Napdock only logs what it *would* stop.
+* A **history** of every start, stop and delete in a local SQLite database.
+
+## Docker build
+
+### 1. Copy the GitHub repository
 
 ```bash
-cd ~/GitHub                                   # the folder that CONTAINS (or will contain) jadock/
-unzip -o ~/Downloads/jadock-0.3.0.zip         # overwrites the project files in jadock/
-bash jadock/redeploy.sh                       # rebuilds and replaces the containers
+git clone https://github.com/janaffolter/napdock.git
+cd napdock
 ```
 
-`redeploy.sh` fixes file permissions, detects the Docker socket group (`DOCKER_GID`), removes the
-old containers, rebuilds the image, starts everything and prints the running version. Your data
-(the `jadock-data` volume) is kept. Add `--no-cache` to force a full rebuild:
-`bash jadock/redeploy.sh --no-cache`.
+You need Git, Docker Engine and the Docker Compose plugin (v2).
 
-Then browse to <http://127.0.0.1:8080>. The page footer and `GET /healthz` show the running
-version, so you can always tell which build you are looking at.
-
-Prefer to do it by hand? `export DOCKER_GID=$(stat -c '%g' /var/run/docker.sock)` (Docker Desktop:
-`DOCKER_GID=0`) and `docker compose up -d --build --force-recreate`.
-
-The Compose file also starts `jadock-demo-web` (nginx, 2-minute idle window). Tick its **Auto-stop** checkbox on the page to try it.
-**Jadock starts in dry-run mode**: the controller only logs what it *would* stop
-(`docker logs -f jadock`). When you are happy with the log, set `JADOCK_DRY_RUN=false`:
+### 2. Build and run
 
 ```bash
-JADOCK_DRY_RUN=false docker compose up -d
+# Linux: lets the non-root container user reach the Docker socket
+export DOCKER_GID=$(stat -c '%g' /var/run/docker.sock)
+# Docker Desktop (macOS / Windows): export DOCKER_GID=0
+
+docker compose up -d --build
 ```
 
-Multi-arch image: `docker buildx build --platform linux/amd64,linux/arm64 -t jadock:0.3.0 .`
+Then open <http://127.0.0.1:8080>.
 
-## Web page
+The Compose file builds the image from the `Dockerfile` (`python:3.12-slim`, non-root user, health check), starts Napdock, and also starts
+`napdock-demo-web`, a small nginx container you can use to try the **Auto-stop** checkbox.
+Napdock is published on `127.0.0.1` only; see [Security notes](#security-notes) before changing that.
 
-A Headlamp-style console in the colours of the Jadock logo (near-black navy, mint, cyan):
+To rebuild after pulling new code, run `git pull` and then `bash redeploy.sh`. It fixes file permissions, detects the socket group,
+replaces the running containers and prints the running version. Your data (the `napdock-data` volume) is kept.
+Add `--no-cache` to force a full rebuild.
 
-* **Auto-stop column:** right after Status, a **checkbox per container** switches auto-stop on or off (cards show it as a labelled checkbox). See [Auto-stop checkbox](#auto-stop-checkbox).
-* **Sidebar:** logo and the containers views **All / Running / Stopped / Auto-stop**, each with a live count.
-* **Top bar:** page title, a **filter box** (name or image), the **Cards / List** switch and a
-  **dark / light** theme toggle. Cards, list and theme are remembered in your browser; dark is the default.
-* Lists **all** containers (running or not) with name, image and state. **Running containers come first,
-  then the stopped ones; each group is in alphanumeric order** (case-insensitive, numbers in natural order: `web2` before `web10`).
-* `running` = **UP** (mint dot, button **Stop**). Anything else (exited, created, paused,
-  restarting, dead, ...) = **DOWN** (red dot, button **Start**).
-* **Open links:** a running container that publishes ports shows an **Open :8081** chip (one per
-  published TCP port) that opens the app in a new tab. See [Open links](#open-links).
-* The button is disabled while its request is in flight. The list refreshes every 3 s.
-* A Docker error is shown in a pop-up with Docker's own message (e.g. "port is already allocated").
-* Jadock never stops itself: its own row is shown with a disabled button. It does show its **own Open link**, so the main URL is always one click away, even though Jadock is protected.
-* Manual **Stop is immediate** (`timeout=0`, i.e. SIGKILL right away) because it is a user action.
-  The controller always stops gracefully.
-* **Container pop-up:** click a container's name to see its details, its last measured values and the delete section. See [Container pop-up](#container-pop-up-measures-and-deletion).
-* **Settings:** the gear button (right of the theme toggle) opens the settings page. See [Settings page](#settings-page).
-* The sidebar shows whether Jadock is in **dry run** (nothing is stopped) or **auto-stop is active**.
-* Small screens: the sidebar becomes a scrolling strip and rows stack like cards.
-* The page is one static HTML file with no external resources: the logo is embedded, so it works offline.
+You can also build the image by hand, for several architectures if you wish:
 
-### Auto-stop checkbox
+```bash
+docker build -t napdock:0.4.0 .
+docker buildx build --platform linux/amd64,linux/arm64 -t napdock:0.4.0 .
+```
 
-Ticking the checkbox tells Jadock to **measure that container and stop it when it has been idle**. Unticked containers are never touched.
+### Or use the ready-made image from GHCR
 
-* The choice is saved in the database, so it survives restarts of Jadock and recreating the container.
-  Containers started by Compose are identified by **project + service** (all replicas of a service share the box);
-  other containers by their **name**.
-* It takes effect at the next sampling interval. A newly ticked container needs a full idle window before it can be stopped.
-* The box is disabled for **Jadock itself** and for containers carrying the label `jadock.protect=true` (never stopped automatically).
-  A protected container that was ticked earlier can still be unticked.
-* While the request is running the box is disabled. If the server refuses, the page shows the message and puts the box back.
-* The sidebar's **Auto-stop** view lists the ticked containers.
-* **Upgrading from 0.2:** the label `jadock.autostop` is **no longer read**. Containers that had it are not monitored until you tick their box.
-  The other labels (`jadock.protect`, `jadock.idle_minutes`, ...) work as before.
+Napdock is also delivered as a container image on the GitHub Container Registry, so you do not have to build anything:
 
-### Container pop-up: measures and deletion
+**`ghcr.io/janaffolter/napdock`**, see the [package page](https://github.com/users/janaffolter/packages/container/package/napdock) for the available tags.
 
-Click a container's **name** (cards and list) to open its pop-up.
+```bash
+docker pull ghcr.io/janaffolter/napdock:latest
 
-**Last measured values** (CPU, memory, I/O):
-* Shown **only when Jadock has a measurement** for that container, and only the values it has.
-  Otherwise the whole section is hidden.
-* Jadock measures **running containers whose Auto-stop box is ticked** that are not protected (and not Jadock itself),
-  every sampling interval. Other containers have no measurements; the section does not appear for them.
-* CPU is in **percent of one core** (as in `docker stats`), memory is the working set without page cache (with the limit
-  Docker reports), I/O is network (rx + tx) and disk (read + write) in bytes per second since the previous sample.
-* The pop-up shows how long ago it was measured and updates every 3 s while open. The first sample after a start has
-  no I/O rate yet, so network and disk appear one sample later. A stopped container loses its measurements.
+docker run -d --name napdock --restart unless-stopped \
+  -p 127.0.0.1:8080:8080 \
+  -v /var/run/docker.sock:/var/run/docker.sock \
+  -v napdock-data:/data \
+  --group-add "$(stat -c '%g' /var/run/docker.sock)" \
+  --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
+  --label napdock.protect=true \
+  ghcr.io/janaffolter/napdock:latest
+```
 
-**Delete container** (guarded):
-* The **Delete** button stays disabled until the text field contains **exactly the container name** (case-sensitive, no extra spaces).
-  The server checks this again, so the API cannot be used to skip it.
-* Only a container that is **not running** can be deleted: stop it first. Jadock never forces a removal, and it never deletes **its own** container.
-* The image and all volumes are kept. If Docker refuses (for example a paused container), its message is shown in the pop-up.
-* Every deletion is written to the audit log (`action=delete`, `source=ui`).
+With Compose, use the published image instead of building it:
 
-### Settings page
+```bash
+NAPDOCK_IMAGE=ghcr.io/janaffolter/napdock:latest docker compose up -d --no-build --pull always napdock
+```
 
-The gear opens a page with the **default settings**, grouped as Auto-stop (dry run, sampling interval, grace period),
-Container defaults (idle time, stop timeout and CPU ceiling for containers without the matching label), Network and disk I/O,
-and Learning. The gear again (or any sidebar item) goes back to the containers. The page has its own address, `/#settings`.
+## Using Napdock
 
-* **Save changes** applies the values **immediately**, with no restart, and stores them in the database (`settings` table).
-* The environment variables are the **defaults**. A value saved on this page takes **precedence over the environment** until
-  you press **Reset to defaults**. Changed values are marked, and each row shows its default.
-* Turning **dry run off** asks for confirmation, because Jadock will then really stop idle containers.
-* Container **labels still win** over the container defaults.
-* Values are validated in the page and again on the server (ranges are the same as for the environment variables).
-  Settings that cannot change at runtime (port, database path, Docker socket, log level) stay environment-only.
+### Auto-stop
 
-### Open links
+Tick the **Auto-stop** checkbox of a container. Napdock then measures it every sampling interval (20 s by default) and
+stops it, gracefully, when it has been idle for its idle time (15 min by default).
 
-* Built from the container's **published TCP ports** (`ports:` in Compose), for **every** running container, Jadock itself included. The link uses the host
-  name you used to reach Jadock, so `http://127.0.0.1:8080` gives `http://127.0.0.1:8081/`.
-* `http` is used, except for container ports 443 and 8443 (`https`).
-* Well-known non-web ports (databases, SSH, mail, MQTT, ... e.g. 5432, 6379, 3306, 22) get no automatic link.
-* Only **running** containers show links. A container that publishes nothing has none; reach it
-  through a reverse proxy or publish a port.
-* Override with the label `jadock.url`, for example `jadock.url: "http://{host}:8081/admin"`
-  (`{host}` is replaced in the browser), or `jadock.url: "none"` to hide the links. Only `http://`
-  and `https://` URLs are accepted; anything else is ignored.
-* A port published only on `127.0.0.1` works when your browser is on the same machine as Docker.
+* A container is **idle** when its CPU stays below the ceiling (10 % of one core by default). Optionally, network and disk
+  traffic must be low as well.
+* The choice is saved, so it survives restarts and recreating the container. Containers created by Compose are
+  identified by project and service, other containers by name.
+* Nothing is stopped while **dry run** is on (the default). Watch `docker logs -f napdock` for
+  `DRY-RUN: would stop container`, then turn dry run off on the settings page.
+* A container started by hand gets a **grace period** (10 min by default) in which it is not stopped.
+* The checkbox is disabled for Napdock itself and for containers labelled `napdock.protect=true`.
 
-## Labels reference
+### Labels
 
-Whether a container is monitored is **not** a label: it is the Auto-stop checkbox on the page. These optional labels fine-tune containers:
+Optional labels fine-tune a container. They are read when the container is created, so set them in your Compose file or `docker run`.
 
 | Label | Default | Meaning |
 |---|---|---|
-| `jadock.protect=true` | off | Never auto-stopped, and its Auto-stop box cannot be ticked. Manual stop still works. |
-| `jadock.idle_minutes` | `15` | Minutes of continuous quiet before the container is stopped (0.5 to 10080). |
-| `jadock.stop_timeout` | `10` | Seconds of graceful shutdown before SIGKILL (0 to 600). |
-| `jadock.url` | automatic | Link shown on a running container: an `http(s)` URL (may contain `{host}`), or `none` to hide links. Default: one link per published web port. |
-| `jadock.cpu_ceiling` | `10` | CPU % of **one core** below which a sample counts as quiet. Also the hard upper limit for the learned threshold (0.1 to 100). |
+| `napdock.protect=true` | off | Never stopped automatically, and its Auto-stop box cannot be ticked. Manual stop still works. |
+| `napdock.idle_minutes` | `15` | Minutes of continuous quiet before the container is stopped (0.5 to 10080). |
+| `napdock.stop_timeout` | `10` | Seconds of graceful shutdown before the container is killed (0 to 600). |
+| `napdock.cpu_ceiling` | `10` | CPU % of **one core** below which a sample counts as quiet (0.1 to 100). |
+| `napdock.url` | automatic | Link shown on a running container: an `http(s)` URL (may contain `{host}`), or `none` to hide it. |
 
-Invalid label values silently fall back to the defaults.
+```yaml
+services:
+  myapp:
+    image: nginx:alpine
+    ports: ["127.0.0.1:8082:80"]
+    labels:
+      napdock.idle_minutes: "30"
+```
 
-## Environment variables
+### Open links
 
-The settings marked (UI) below can also be changed on the [settings page](#settings-page), which then takes precedence until reset: dry run, learning, sampling interval, grace period, low-I/O options, the learning minimums and percentile, and the three container defaults.
+A running container that publishes TCP ports gets an **Open :PORT** link. It uses the host name you used to reach Napdock, uses `https`
+for container ports 443 and 8443, and skips well-known non-web ports (databases, SSH, mail). Override it with the `napdock.url` label.
+
+### Container pop-up
+
+Click a container's name.
+
+* **Last measured values** (CPU in percent of one core, memory, network and disk I/O) appear only when Napdock has a measurement, which means
+  the container is running, has Auto-stop ticked and is not protected.
+* **Delete container** stays disabled until you type the container's exact name. A container must be stopped first, Napdock never forces a
+  removal, never deletes itself, and keeps the image and volumes. The server checks the confirmation again.
+
+### Settings page
+
+The gear button opens the default settings: dry run, sampling interval, grace period, the default idle time, stop timeout and CPU ceiling for
+containers without labels, the low-I/O options, and the learning parameters. Changes apply immediately and are saved in the database; they take
+precedence over the environment variables until you press **Reset to defaults**. Turning dry run off asks for confirmation.
+
+### Learning
+
+Napdock records how quiet each container is, only counting samples below the CPU ceiling that belong to quiet stretches of at least five minutes.
+After 24 hours and 200 samples (both configurable) it sets a per-container idle threshold: the 95th percentile of the quiet samples plus a small
+margin, never above the ceiling and never below 0.5 %, and moving slowly towards its target. If you start a container by hand within five minutes of
+an automatic stop, Napdock counts it as a mistake and becomes more careful with that container. Samples are recorded from day one, even before learning is active.
+
+## Configuration
+
+Environment variables set the defaults. Those marked (UI) can also be changed on the settings page.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `JADOCK_DRY_RUN` | `true` | Only log what would be stopped. |
-| `JADOCK_DEFAULT_IDLE_MINUTES` | `15` | Idle minutes for containers without a `jadock.idle_minutes` label (0.5 to 10080). |
-| `JADOCK_DEFAULT_STOP_TIMEOUT` | `10` | Graceful stop seconds without a `jadock.stop_timeout` label (0 to 600). |
-| `JADOCK_DEFAULT_CPU_CEILING` | `10` | CPU ceiling (% of one core) without a `jadock.cpu_ceiling` label (0.1 to 100). |
-| `JADOCK_LEARNING` | `true` | Enable learned thresholds and feedback adjustments. Samples are recorded either way. |
-| `JADOCK_SAMPLE_INTERVAL` | `20` | Seconds between samples (5 to 300; 15 to 30 recommended). |
-| `JADOCK_MAX_GAP_SECONDS` | auto | A longer gap between two samples discards the interval. Auto = `max(3 x interval, 60)`. |
-| `JADOCK_GRACE_MINUTES` | `10` | After a start (UI, or any start event seen) the container is not auto-stopped for this long. |
-| `JADOCK_REQUIRE_LOW_IO` | `false` | Also require network and block I/O to be low for a sample to count as quiet. |
-| `JADOCK_NET_IDLE_BPS` | `10240` | Network ceiling in bytes/s (rx+tx), used when `REQUIRE_LOW_IO=true`. |
-| `JADOCK_BLOCK_IDLE_BPS` | `10240` | Block I/O ceiling in bytes/s (read+write). |
-| `JADOCK_LEARN_MIN_HOURS` | `24` | Hours of data before learned thresholds become active. |
-| `JADOCK_LEARN_MIN_SAMPLES` | `200` | Gated samples (1-minute aggregates) needed before they become active. |
-| `JADOCK_LEARN_PERCENTILE` | `95` | Percentile of quiet samples (90 to 95). |
-| `JADOCK_DB_PATH` | `/data/jadock.db` | SQLite file. |
-| `JADOCK_DOCKER_HOST` | `unix:///var/run/docker.sock` | Docker endpoint. |
-| `JADOCK_SELF_ID` | `$HOSTNAME` | Container id (prefix) or name of Jadock itself. Set it if you override `hostname:`. |
-| `JADOCK_HOST` / `JADOCK_PORT` | `0.0.0.0` / `8080` | Listen address inside the container. |
-| `JADOCK_LOG_LEVEL` | `INFO` | Python log level. Logs are JSON lines on stdout. |
-
-Invalid values (e.g. `JADOCK_DRY_RUN=ture`) stop Jadock at startup with a clear message.
+| `NAPDOCK_DRY_RUN` (UI) | `true` | Only log what would be stopped. |
+| `NAPDOCK_SAMPLE_INTERVAL` (UI) | `20` | Seconds between samples (5 to 300; 15 to 30 recommended). |
+| `NAPDOCK_GRACE_MINUTES` (UI) | `10` | A container just started is not auto-stopped for this long. |
+| `NAPDOCK_DEFAULT_IDLE_MINUTES` (UI) | `15` | Idle minutes for containers without a `napdock.idle_minutes` label. |
+| `NAPDOCK_DEFAULT_STOP_TIMEOUT` (UI) | `10` | Graceful stop seconds without a `napdock.stop_timeout` label. |
+| `NAPDOCK_DEFAULT_CPU_CEILING` (UI) | `10` | CPU ceiling (% of one core) without a `napdock.cpu_ceiling` label. |
+| `NAPDOCK_REQUIRE_LOW_IO` (UI) | `false` | Also require low network and disk traffic for a sample to count as quiet. |
+| `NAPDOCK_NET_IDLE_BPS` (UI) | `10240` | Network limit in bytes/s (rx + tx) when low I/O is required. |
+| `NAPDOCK_BLOCK_IDLE_BPS` (UI) | `10240` | Disk limit in bytes/s (read + write) when low I/O is required. |
+| `NAPDOCK_LEARNING` (UI) | `true` | Learn per-container thresholds. |
+| `NAPDOCK_LEARN_MIN_HOURS` (UI) | `24` | Hours of data before learned thresholds become active. |
+| `NAPDOCK_LEARN_MIN_SAMPLES` (UI) | `200` | One-minute samples needed before learned thresholds become active. |
+| `NAPDOCK_LEARN_PERCENTILE` (UI) | `95` | Percentile of quiet samples (90 to 95). |
+| `NAPDOCK_MAX_GAP_SECONDS` | auto | A longer gap between two samples (for example a laptop sleeping) discards the interval and restarts the idle timers. Auto: `max(3 x interval, 60)`. |
+| `NAPDOCK_DB_PATH` | `/data/napdock.db` | SQLite database. |
+| `NAPDOCK_DOCKER_HOST` | `unix:///var/run/docker.sock` | Docker endpoint. |
+| `NAPDOCK_SELF_ID` | `$HOSTNAME` | Container id or name of Napdock itself; set it if you override `hostname:`. |
+| `NAPDOCK_HOST` / `NAPDOCK_PORT` | `0.0.0.0` / `8080` | Listen address inside the container. |
+| `NAPDOCK_LOG_LEVEL` | `INFO` | Log level. Logs are JSON lines on stdout. |
 
 ## API
 
 | Method and path | Notes |
 |---|---|
-| `GET /api/containers` | `id, name, image, state, running, is_self, autostop, protected`, plus `ui` (`status`, `colour`, `button`, `action`) so the UP/DOWN rule lives only on the server, `links` (list of `{label, url}`; `url` may contain a `{host}` placeholder; empty unless the container is running), and `measures` (`cpu_percent`, `memory_bytes`, `memory_limit_bytes`, `net_bps`, `blk_bps`, `age_s`, each possibly `null`; the whole field is `null` when Jadock has no measurement). |
-| `POST /api/containers/{id-or-name}/start` | Needs header `X-Jadock: 1`, otherwise `403`. |
-| `POST /api/containers/{id-or-name}/stop` | Same header rule. Immediate (`timeout=0`). `409` for Jadock itself. |
-| `GET /api/settings` | `values`, `defaults`, `overridden`, and `fields` (the description the settings page is built from). |
-| `POST /api/settings` | Body `{"values": {"dry_run": false}}`. Header `X-Jadock: 1`. All or nothing; `422` with the reason for an invalid value. |
-| `POST /api/settings/reset` | Header `X-Jadock: 1`. Back to the environment defaults. |
-| `POST /api/containers/{id-or-name}/autostop` | Body `{"enabled": true}`. Header `X-Jadock: 1`. `409` for Jadock itself, or when enabling a protected container. |
-| `POST /api/containers/{id-or-name}/delete` | Body `{"confirm_name": "<exact container name>"}`. Header `X-Jadock: 1`. `400` if the text does not match, `409` for Jadock itself or when Docker refuses (e.g. running). |
-| `GET /healthz` | `{"status": "ok", "version": "0.3.0"}` |
+| `GET /api/containers` | All containers with `id, name, image, state, running, is_self, autostop, protected`, plus `ui`, `links` and `measures`. |
+| `POST /api/containers/{id-or-name}/start` | Start. |
+| `POST /api/containers/{id-or-name}/stop` | Stop immediately. |
+| `POST /api/containers/{id-or-name}/autostop` | Body `{"enabled": true}`. |
+| `POST /api/containers/{id-or-name}/delete` | Body `{"confirm_name": "<exact container name>"}`. |
+| `GET /api/settings`, `POST /api/settings`, `POST /api/settings/reset` | Read, change (`{"values": {...}}`) or reset the defaults. |
+| `GET /healthz` | `{"status": "ok", "version": "..."}` |
 
-Errors are always `{"error": "..."}`: `403` header, `404` unknown container, Docker 4xx passed
-through (e.g. `409`), `502` for Docker 5xx, `503` if the daemon is unreachable.
+Every `POST` must carry the header `X-Napdock: 1`, otherwise it is refused with `403` (basic CSRF protection). Errors are always `{"error": "..."}`.
 
-## How auto-stop works
+## Security notes
 
-Every `JADOCK_SAMPLE_INTERVAL` seconds, for each **running** container whose Auto-stop box is ticked
-(not protected, not Jadock), Jadock reads `stats(stream=False)` and computes:
+Napdock is deliberately simple. Know what you accept before you run it:
 
-* **CPU %** from the `cpu_stats` / `precpu_stats` deltas: `cpu_delta / system_delta x online_cpus x 100`.
-  **Unit: percent of ONE core** (100 = one core fully busy; a 4-core host can show 400).
-  Docker's `precpu_stats` is its own previous reading, so each value covers roughly one second.
-* **Network rx/tx and block read/write** as bytes/s from the delta between our own two samples.
-  A counter that goes backwards (container restarted) discards that interval.
-
-**Idle rule (default):** CPU **< ceiling (10 %)** for `idle_minutes` in a row. With
-`JADOCK_REQUIRE_LOW_IO=true`, network and block I/O must also stay under their limits. Then
-Jadock stops the container gracefully (`jadock.stop_timeout`) and logs the reason, e.g.
-`CPU 2.1% < 10% for 15 min`.
-
-* **Dry run** (default) logs `DRY-RUN: would stop container` and writes a `dry-run` audit row, at most once per idle window.
-* **Grace period:** after any start (UI, or a Docker `start` event) the container is left alone for `JADOCK_GRACE_MINUTES`.
-* **Timers** use `time.monotonic()`. On Linux that clock **pauses while the machine is suspended**, so a gap
-  is detected from whichever of the monotonic or wall clock jumped more. After a gap (laptop sleep/resume,
-  stalled host) the interval is discarded and every idle timer restarts from zero.
-
-## Learning function
-
-1. **Gate:** only samples with CPU below the ceiling, and only from quiet runs of at least **5 consecutive minutes** (held back, then released retroactively), are used.
-2. **Samples** are aggregated into 1-minute rows (mean CPU / net / block, max CPU) in SQLite, **from day one**, whether or not learning is active.
-3. **Key:** compose project + service (`compose:proj/service`), else container name + image.
-4. **Threshold** = 95th percentile (configurable 90 to 95) of the last 2000 gated rows + a margin (0.5 points CPU, 1 KiB/s I/O), clamped to **[0.5 %, ceiling]**. It can only move **down** from the ceiling.
-5. **Smoothing:** an EWMA with a 24 h half-life, updated at most hourly, so the threshold moves at most half-way to its target per day.
-6. **Activation:** only after `JADOCK_LEARN_MIN_HOURS` (24 h) **and** `JADOCK_LEARN_MIN_SAMPLES` (200) gated rows. Before that the fixed defaults apply.
-7. **Feedback:** a container started within **5 minutes** of an automatic stop (by you, or any Docker start event) is a false positive. It is logged and stored, the idle window is multiplied by 1.5 (max x4) and the thresholds by 0.7 (min x0.25), always still inside the clamps.
-
-## Persistence
-
-SQLite at `/data/jadock.db` (named volume `jadock-data`): `samples`, `learned`, `audit_log`
-(every start/stop/delete with source `ui|controller|dry-run` and reason), `feedback_events`, `settings` (values saved from
-the settings page), `autostop` (the ticked containers) and a `schema_version` table (migrations live in `jadock/storage.py`). Upgrades migrate the
-database automatically (schema 3 in 0.3.0) and keep the existing data, including the audit log.
-
-```bash
-docker compose exec jadock python -c "import sqlite3;[print(r) for r in sqlite3.connect('/data/jadock.db').execute('select datetime(ts,\'unixepoch\'),container_name,action,source,reason from audit_log order by id desc limit 20')]"
-```
-
-## Accepted MVP risks
-
-* **No authentication.** Anyone who can reach the port can start, stop and **delete** containers and **change the settings** (including turning dry run off). Deletion is protected only against accidents (the typed-name confirmation), not against a malicious caller.
-* **Raw `docker.sock` is mounted** (read-write). Access to it is **root-equivalent on the host**; a bug in Jadock or a malicious request could be used to take over the machine.
-* **Plain HTTP.** Traffic is not encrypted.
-* **Localhost only by design.** Compose publishes `127.0.0.1:8080:8080`. Changing it to `8080:8080` or a LAN address is an **explicit opt-in and unsafe without authentication**; do not do it on an untrusted network.
-* The only protections are: the localhost-only port binding, POST-only state changes that require the custom `X-Jadock: 1` header (basic CSRF protection), a restrictive Content-Security-Policy, and a container running as non-root with a read-only root filesystem and all capabilities dropped.
-* **Not covered:** DNS rebinding against the localhost port (a Host-header allow-list is on the roadmap), and any malicious process already running on your machine.
-
-## Assumptions made (where the brief was ambiguous)
-
-* A **gated sample** is a 1-minute aggregate; the "200 samples" minimum therefore means about 200 quiet minutes.
-* Feedback adjustments (idle-window and threshold scaling) apply only when `JADOCK_LEARNING=true`; false positives are always recorded.
-* A false positive is any start event within 5 minutes after an automatic stop, not only UI clicks. Dry-run never counts.
-* The Auto-stop checkbox replaces the `jadock.autostop` label (the label is ignored). Compose containers are keyed by project + service, others by name, so the choice survives recreation.
-* `protect` wins over the checkbox; protected containers are not sampled at all.
-* Learned I/O thresholds use the same method as CPU, with their own floor (1 KiB/s) and ceiling (the env limits).
-* "Default settings" are the environment-configurable values plus the three container-label defaults (idle minutes, stop timeout, CPU ceiling). Saved values override the environment until reset.
-* Last measured values come from the auto-stop sampler, so only sampled containers have them; Jadock does not sample every container just to fill the pop-up.
-* Deleting never forces and never removes volumes; a running container must be stopped first. The name check is exact.
-* Ordering: running first, then stopped, each alphanumeric (natural number order, case-insensitive).
-* `GET /api/containers` carries two extra fields beyond the requested list: `ui` and `links`.
-* "All the images we can run" is read as **all containers** on the host (every container is a runnable image configuration); images without a container are not listed.
-* "Link to connect immediately" is read as a link to the container's published web ports, shown while it is running.
-* Jadock identifies itself by its container id via `HOSTNAME`; an overridden `hostname:` is handled via `JADOCK_SELF_ID` or by name.
-
-## Project layout
-
-The build copies the `jadock/` package folder, so it has to be a **subfolder** of the project
-(a flat folder with `api.py`, `config.py`, ... next to the `Dockerfile` will not build).
-
-```
-jadock/
-  assets/            jadock-logo.jpeg (original)  jadock-emblem.png (transparent emblem)
-  jadock/            api.py  docker_client.py  controller.py  idle.py  learning.py  links.py  settings_store.py
-                     metrics.py  storage.py  config.py  logs.py  main.py  static/index.html
-  tests/             pytest suite (CPU %, idle traces incl. sleep/resume, learning, mapping, header check)
-  Dockerfile  docker-compose.yml  redeploy.sh  requirements.txt  requirements-dev.txt
-```
+* **No authentication.** Anyone who can reach the port can start, stop and **delete** containers and **change the settings**.
+* **The raw `docker.sock` is mounted.** Access to it is root-equivalent on the host.
+* **Plain HTTP.** Nothing is encrypted.
+* **Local only by default.** Compose publishes `127.0.0.1:8080:8080`. Publishing it on a LAN address is your explicit choice and is **unsafe without authentication**.
+* Built-in protections: localhost-only binding, POST-only changes that need the `X-Napdock` header, a strict Content-Security-Policy, a non-root container with a read-only root filesystem and all capabilities dropped, and a typed-name confirmation for deletions (protection against accidents, not against a malicious caller).
+* Not covered: DNS rebinding against the localhost port, and malicious software already running on your machine.
 
 ## Development
 
@@ -279,31 +227,24 @@ jadock/
 python3.12 -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
 pytest
-JADOCK_DB_PATH=./jadock.db python -m jadock     # needs access to a Docker socket
+NAPDOCK_DB_PATH=./napdock.db python -m napdock     # needs access to a Docker socket
 ```
+
+The code is a small FastAPI application (`napdock/`) with one static HTML page and no build step: `api.py` (HTTP), `docker_client.py` (Docker SDK),
+`controller.py` and `idle.py` (auto-stop), `learning.py`, `metrics.py`, `storage.py` (SQLite, versioned schema), `settings_store.py`, `autostop.py` and `links.py`.
 
 ## Troubleshooting
 
-* **Build fails with `COPY jadock ./jadock` ... `"/jadock": not found`:** the package folder is
-  missing. The project files were probably saved flat (all `.py` files next to the `Dockerfile`),
-  e.g. downloaded one by one. Unpack the zip instead, or create `jadock/` (with `__init__.py`)
-  and `jadock/static/`, and move the `.py` files into `jadock/` and `index.html` into `jadock/static/`.
-  Check with `ls jadock/__init__.py jadock/api.py jadock/static/index.html`.
-* **Container restarts at once with `PermissionError` on a `.py` file:** the source files were mode
-  600 (private) and the non-root user `jadock` cannot read them. Run `chmod -R u+rwX,go+rX .`
-  and rebuild (`docker compose up -d --build`). The Dockerfile also runs `chmod -R a+rX /app`
-  after copying, which covers this.
-* **Banner "Cannot talk to Docker ... Permission denied":** the container user cannot read the
-  socket. Set `DOCKER_GID` to the socket's group (`stat -c '%g' /var/run/docker.sock`) and run
-  `docker compose up -d` again. On Docker Desktop use `DOCKER_GID=0`, or uncomment `user: "0:0"`
-  in the Compose file.
-* **Jadock shows up with an enabled Stop button:** it could not identify itself. Set `JADOCK_SELF_ID` to the container name.
-* **Nothing is ever stopped:** you are still in dry-run mode (default). Check `docker logs jadock`.
-* **Which version is running?** The page footer, or `curl -s http://127.0.0.1:8080/healthz`. If it is older than the zip you installed, run `bash jadock/redeploy.sh`.
-* **Check it is healthy:** `docker compose ps`, `docker logs jadock --tail 20`, `curl -s http://127.0.0.1:8080/healthz`.
+* **"Cannot talk to Docker ... Permission denied":** the container user cannot read the socket. Set `DOCKER_GID` to the socket's group
+  (`stat -c '%g' /var/run/docker.sock`) and run `docker compose up -d` again. On Docker Desktop use `DOCKER_GID=0`, or uncomment `user: "0:0"` in `docker-compose.yml`.
+* **Nothing is ever stopped:** dry run is on (the default). Check `docker logs napdock`, then turn it off on the settings page.
+* **Napdock shows an enabled Stop button for itself:** it could not recognise its own container. Set `NAPDOCK_SELF_ID` to the container name.
+* **No "Open" link:** the container is not running or publishes no web port. Publish a port or set the `napdock.url` label.
+* **Which version is running?** The page footer, or `curl -s http://127.0.0.1:8080/healthz`.
 
-## Roadmap (out of scope for the MVP)
+## Roadmap
 
-Authentication, socket proxy, HTTPS, automatic wake-up proxy for HTTP apps, dependency-aware
-start/stop, per-hour baselines, multi-host support, notifications. Also: deleting with volumes or force, measuring every running container on demand, listing images that have no container yet, Host-header allow-list,
-decay for false-positive penalties, CPU averaged over the whole sampling interval.
+Authentication, a socket proxy, HTTPS, an automatic wake-up proxy for HTTP apps, dependency-aware start and stop, per-hour baselines,
+multi-host support, notifications, deleting with volumes, listing images that have no container yet, a Host-header allow-list.
+
+<!-- Licensing text intentionally not generated here: none exists in the repository, so nothing was added or changed. Add your license section below this line. -->

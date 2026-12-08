@@ -2,11 +2,11 @@ import sqlite3
 
 import pytest
 
-from jadock.config import (FIELDS, FIELDS_BY_NAME, PolicyDefaults, Settings, SettingsError, coerce, parse_policy)
-from jadock.settings_store import SettingsStore
-from jadock.storage import SCHEMA_VERSION, MIGRATIONS, Storage
+from napdock.config import (FIELDS, FIELDS_BY_NAME, PolicyDefaults, Settings, SettingsError, coerce, parse_policy)
+from napdock.settings_store import SettingsStore
+from napdock.storage import SCHEMA_VERSION, MIGRATIONS, Storage
 
-H = {"X-Jadock": "1"}
+H = {"X-Napdock": "1"}
 
 
 # --- one table drives env, validation and the page ---------------------------------------------
@@ -16,10 +16,10 @@ def test_settings_dataclass_defaults_match_the_field_table():
 
 
 def test_env_values_are_parsed_and_validated_with_the_same_ranges():
-    s = Settings.from_env({"JADOCK_DRY_RUN": "false", "JADOCK_SAMPLE_INTERVAL": "30", "JADOCK_DEFAULT_STOP_TIMEOUT": "20"})
+    s = Settings.from_env({"NAPDOCK_DRY_RUN": "false", "NAPDOCK_SAMPLE_INTERVAL": "30", "NAPDOCK_DEFAULT_STOP_TIMEOUT": "20"})
     assert (s.dry_run, s.sample_interval_s, s.default_stop_timeout) == (False, 30.0, 20)
-    for bad in ({"JADOCK_DRY_RUN": "ture"}, {"JADOCK_SAMPLE_INTERVAL": "1"}, {"JADOCK_LEARN_PERCENTILE": "99"},
-                {"JADOCK_DEFAULT_STOP_TIMEOUT": "2.5"}, {"JADOCK_NET_IDLE_BPS": "lots"}):
+    for bad in ({"NAPDOCK_DRY_RUN": "ture"}, {"NAPDOCK_SAMPLE_INTERVAL": "1"}, {"NAPDOCK_LEARN_PERCENTILE": "99"},
+                {"NAPDOCK_DEFAULT_STOP_TIMEOUT": "2.5"}, {"NAPDOCK_NET_IDLE_BPS": "lots"}):
         with pytest.raises(ValueError):
             Settings.from_env(bad)
 
@@ -44,9 +44,9 @@ def test_policy_uses_editable_defaults_but_labels_still_win():
     d = PolicyDefaults(idle_minutes=30, stop_timeout=20, cpu_ceiling=5)
     p = parse_policy({}, d)
     assert (p.idle_minutes, p.stop_timeout, p.cpu_ceiling) == (30, 20, 5)
-    p = parse_policy({"jadock.idle_minutes": "2", "jadock.stop_timeout": "1", "jadock.cpu_ceiling": "50"}, d)
+    p = parse_policy({"napdock.idle_minutes": "2", "napdock.stop_timeout": "1", "napdock.cpu_ceiling": "50"}, d)
     assert (p.idle_minutes, p.stop_timeout, p.cpu_ceiling) == (2, 1, 50)
-    assert parse_policy({"jadock.idle_minutes": "junk"}, d).idle_minutes == 30  # invalid label -> the default
+    assert parse_policy({"napdock.idle_minutes": "junk"}, d).idle_minutes == 30  # invalid label -> the default
 
 
 # --- SettingsStore ------------------------------------------------------------------------------------

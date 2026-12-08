@@ -2,12 +2,15 @@
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable, Mapping
+
+log = logging.getLogger(__name__)
 
 SCHEMA_VERSION = 3
 
@@ -88,7 +91,7 @@ MIGRATIONS: dict[int, str] = {
         updated_ts REAL NOT NULL
     );
     """,
-    # v3: containers with the "Auto-stop" checkbox ticked on the page (replaces the jadock.autostop label).
+    # v3: containers with the "Auto-stop" checkbox ticked on the page (replaces the napdock.autostop label).
     3: """
     CREATE TABLE autostop (
         key        TEXT PRIMARY KEY,
@@ -121,12 +124,25 @@ class LearnedRow:
     learn_updated_ts: float | None = None
 
 
+def _adopt_legacy_db(path: Path) -> None:
+    """Upgrading from the former name (Jadock): keep the data by renaming jadock.db to napdock.db."""
+    legacy = path.with_name("jadock.db")
+    if path.name != "napdock.db" or path.exists() or not legacy.exists():
+        return
+    for suffix in ("", "-wal", "-shm"):
+        old = Path(str(legacy) + suffix)
+        if old.exists():
+            old.rename(Path(str(path) + suffix))
+    log.info("adopted the database of the former name", extra={"from": str(legacy), "to": str(path)})
+
+
 class Storage:
     """Thread-safe wrapper around one SQLite connection (the data volume is tiny)."""
 
     def __init__(self, path: str | Path) -> None:
         if str(path) != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
+            _adopt_legacy_db(Path(path))
         self._conn = sqlite3.connect(str(path), check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._lock = threading.RLock()
@@ -140,7 +156,7 @@ class Storage:
         self._conn.commit()
         current = self._conn.execute("SELECT MAX(version) AS v FROM schema_version").fetchone()["v"] or 0
         if current > SCHEMA_VERSION:
-            raise RuntimeError(f"database schema v{current} is newer than this Jadock (v{SCHEMA_VERSION})")
+            raise RuntimeError(f"database schema v{current} is newer than this Napdock (v{SCHEMA_VERSION})")
         for version in range(current + 1, SCHEMA_VERSION + 1):
             self._conn.executescript(MIGRATIONS[version])
             self._conn.execute("INSERT INTO schema_version (version) VALUES (?)", (version,))

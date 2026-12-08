@@ -1,6 +1,6 @@
 import pytest
 
-from jadock.links import PortMapping, build_links, parse_ports, valid_url_template
+from napdock.links import PortMapping, build_links, parse_ports, valid_url_template
 
 
 def raw(private, public, typ="tcp", ip="0.0.0.0"):
@@ -32,14 +32,14 @@ def test_database_ports_get_no_automatic_link():
 
 
 def test_url_label_overrides_ports():
-    labels = {"jadock.url": "http://{host}:8081/admin"}
+    labels = {"napdock.url": "http://{host}:8081/admin"}
     assert build_links([PortMapping(80, 8081), PortMapping(81, 9000)], labels) == [
         {"label": "Open", "url": "http://{host}:8081/admin"}]
 
 
 @pytest.mark.parametrize("value", ["none", "false", "OFF"])
 def test_url_label_can_disable_links(value):
-    assert build_links([PortMapping(80, 8081)], {"jadock.url": value}) == []
+    assert build_links([PortMapping(80, 8081)], {"napdock.url": value}) == []
 
 
 @pytest.mark.parametrize("bad", [
@@ -48,7 +48,7 @@ def test_url_label_can_disable_links(value):
 def test_unsafe_or_invalid_url_labels_are_ignored(bad):
     assert not valid_url_template(bad)
     # falls back to the automatic link instead of rendering the bad value
-    assert build_links([PortMapping(80, 8081)], {"jadock.url": bad}) == [{"label": ":8081", "url": "http://{host}:8081/"}]
+    assert build_links([PortMapping(80, 8081)], {"napdock.url": bad}) == [{"label": ":8081", "url": "http://{host}:8081/"}]
 
 
 def test_no_ports_no_links():
@@ -56,15 +56,15 @@ def test_no_ports_no_links():
 
 
 # --- through the API -------------------------------------------------------------------
-def test_api_links_for_running_containers_including_jadock_itself(client):
+def test_api_links_for_running_containers_including_napdock_itself(client):
     by_name = {c["name"]: c for c in client.get("/api/containers").json()}
     assert by_name["web"]["links"] == [{"label": ":8081", "url": "http://{host}:8081/"}]
     assert by_name["db"]["running"] is False and by_name["db"]["links"] == []  # stopped: nothing to connect to
-    me = by_name["jadock"]  # Jadock's own URL is shown even though it is protected / is_self
+    me = by_name["napdock"]  # Napdock's own URL is shown even though it is protected / is_self
     assert me["is_self"] and me["links"] == [{"label": ":8080", "url": "http://{host}:8080/"}]
 
 
 def test_page_has_both_layouts_and_builds_links_safely():
-    from jadock.api import INDEX_HTML
+    from napdock.api import INDEX_HTML
     assert 'id="view-cards"' in INDEX_HTML and 'id="view-list"' in INDEX_HTML
     assert 'rel = "noopener noreferrer"' in INDEX_HTML

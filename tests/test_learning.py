@@ -1,11 +1,11 @@
 import pytest
 
-from jadock.learning import (
+from napdock.learning import (
     Bucketizer, LearnParams, LearningEngine, QuietGate, RawSample, apply_false_positive,
     clamp, compute_threshold, container_key, ewma_step, percentile,
 )
-from jadock.metrics import IoRates
-from jadock.storage import SCHEMA_VERSION, Storage
+from napdock.metrics import IoRates
+from napdock.storage import SCHEMA_VERSION, Storage
 
 P = LearnParams()
 RATES = IoRates(net_bps=100.0, blk_bps=100.0)

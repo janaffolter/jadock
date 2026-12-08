@@ -1,6 +1,6 @@
-from jadock.controller import format_reason
-from jadock.idle import ContainerTracker, IdleLimits
-from jadock.metrics import IoCounters
+from napdock.controller import format_reason
+from napdock.idle import ContainerTracker, IdleLimits
+from napdock.metrics import IoCounters
 
 LIMITS = IdleLimits(cpu_pct=10.0, idle_seconds=900.0)
 IO_LIMITS = IdleLimits(cpu_pct=10.0, idle_seconds=900.0, net_bps=1000.0, blk_bps=1000.0)

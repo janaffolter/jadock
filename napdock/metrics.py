@@ -93,7 +93,7 @@ def memory_usage(stats: Mapping[str, Any]) -> tuple[int | None, int | None]:
 
 @dataclass(frozen=True)
 class Measure:
-    """The last values Jadock measured for one container. Any field may be unknown (None)."""
+    """The last values Napdock measured for one container. Any field may be unknown (None)."""
 
     ts: float  # wall clock
     cpu_pct: float | None = None  # percent of ONE core

@@ -1,11 +1,11 @@
 """Controller wiring with a fake Docker and a fake clock (no real time passes)."""
 import logging
 
-from jadock.config import Settings, parse_policy
-from jadock.controller import Controller
-from jadock.docker_client import ContainerInfo
-from jadock.learning import LearnParams, LearningEngine
-from jadock.storage import Storage
+from napdock.config import Settings, parse_policy
+from napdock.controller import Controller
+from napdock.docker_client import ContainerInfo
+from napdock.learning import LearnParams, LearningEngine
+from napdock.storage import Storage
 
 CID = "a" * 64
 
@@ -45,7 +45,7 @@ class FakeDocker:
 
 def make(dry_run, labels=None, clock=None, autostop=True):
     clock = clock or Clock()
-    labels = labels if labels is not None else {"jadock.idle_minutes": "1", "jadock.stop_timeout": "7"}
+    labels = labels if labels is not None else {"napdock.idle_minutes": "1", "napdock.stop_timeout": "7"}
     docker = FakeDocker(labels, autostop)
     storage = Storage(":memory:")
     settings = Settings(dry_run=dry_run, db_path=":memory:", grace_minutes=0)
@@ -88,7 +88,7 @@ def test_busy_container_is_never_stopped():
 
 
 def test_not_opted_in_or_protected_is_never_touched():
-    for labels, autostop in (({}, False), ({"jadock.protect": "true"}, True)):  # unticked / ticked but protected
+    for labels, autostop in (({}, False), ({"napdock.protect": "true"}, True)):  # unticked / ticked but protected
         ctl, docker, storage, clock = make(dry_run=False, labels=labels, autostop=autostop)
         run_ticks(ctl, clock, 30)
         assert docker.stopped == []

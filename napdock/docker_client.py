@@ -19,7 +19,7 @@ log = logging.getLogger(__name__)
 _HEX = re.compile(r"[0-9a-f]+")
 
 
-class JadockError(Exception):
+class NapdockError(Exception):
     """An error we want to report to the client with a specific HTTP status."""
 
     def __init__(self, status: int, message: str) -> None:
@@ -39,7 +39,7 @@ class ContainerRef:
     name: str
     is_self: bool
     key: str = ""  # identity of the Auto-stop switch (see autostop_key)
-    protected: bool = False  # label jadock.protect=true
+    protected: bool = False  # label napdock.protect=true
 
 
 @dataclass(frozen=True)
@@ -103,7 +103,7 @@ class DockerService:
 
     @property
     def client(self) -> docker.DockerClient:
-        # Created lazily so Jadock starts (and shows an error banner) even if Docker is down.
+        # Created lazily so Napdock starts (and shows an error banner) even if Docker is down.
         with self._client_lock:
             if self._client is None:
                 self._client = self._factory()
@@ -111,7 +111,7 @@ class DockerService:
 
     # -- identity ----------------------------------------------------------
     def is_self(self, container_id: str, name: str) -> bool:
-        """True if this container is the one Jadock runs in (HOSTNAME = short container id)."""
+        """True if this container is the one Napdock runs in (HOSTNAME = short container id)."""
         sid = self._self_id
         if not sid:
             return False
@@ -164,7 +164,7 @@ class DockerService:
     def stop(self, ref: str, timeout: int) -> ContainerRef:
         target = self.resolve(ref)
         if target.is_self:
-            raise JadockError(409, "Jadock cannot stop its own container.")
+            raise NapdockError(409, "Napdock cannot stop its own container.")
         self.client.api.stop(target.id, timeout=timeout)
         return target
 
@@ -176,9 +176,9 @@ class DockerService:
         """
         target = self.resolve(ref)
         if target.is_self:
-            raise JadockError(409, "Jadock cannot delete its own container.")
+            raise NapdockError(409, "Napdock cannot delete its own container.")
         if confirm_name != target.name:
-            raise JadockError(400, "The confirmation text does not match the container name.")
+            raise NapdockError(400, "The confirmation text does not match the container name.")
         self.client.api.remove_container(target.id, v=False, force=False)
         return target
 

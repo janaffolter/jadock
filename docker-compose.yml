@@ -1,15 +1,17 @@
 services:
-  jadock:
+  napdock:
     build: .
-    image: jadock:0.3.0
-    container_name: jadock
+    # Built from this folder by default. To run the published image instead:
+    #   NAPDOCK_IMAGE=ghcr.io/janaffolter/napdock:latest docker compose up -d --no-build --pull always napdock
+    image: ${NAPDOCK_IMAGE:-napdock:0.4.0}
+    container_name: napdock
     restart: unless-stopped
     ports:
       # Localhost only. Publishing on the LAN is an explicit, unsafe opt-in (see README).
       - "127.0.0.1:8080:8080"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock   # root-equivalent access to the host: see README
-      - jadock-data:/data
+      - napdock-data:/data
     # The image runs as a non-root user; this gives it access to the socket.
     # Linux:          DOCKER_GID=$(stat -c '%g' /var/run/docker.sock)
     # Docker Desktop: DOCKER_GID=0  (or uncomment `user: "0:0"` below)
@@ -17,11 +19,11 @@ services:
       - "${DOCKER_GID:-999}"
     # user: "0:0"
     environment:
-      JADOCK_DRY_RUN: "${JADOCK_DRY_RUN:-true}"     # true = only log what would be stopped
-      JADOCK_LEARNING: "${JADOCK_LEARNING:-true}"
-      JADOCK_SAMPLE_INTERVAL: "${JADOCK_SAMPLE_INTERVAL:-20}"
+      NAPDOCK_DRY_RUN: "${NAPDOCK_DRY_RUN:-true}"     # true = only log what would be stopped
+      NAPDOCK_LEARNING: "${NAPDOCK_LEARNING:-true}"
+      NAPDOCK_SAMPLE_INTERVAL: "${NAPDOCK_SAMPLE_INTERVAL:-20}"
     labels:
-      jadock.protect: "true"                          # belt and braces: Jadock never stops itself anyway
+      napdock.protect: "true"                          # belt and braces: Napdock never stops itself anyway
     read_only: true
     tmpfs:
       - /tmp
@@ -30,17 +32,18 @@ services:
     security_opt:
       - no-new-privileges:true
 
-  # Example container: tick its "Auto-stop" checkbox on the Jadock page. With dry run off it is
+  # Example container: tick its "Auto-stop" checkbox on the Napdock page. With dry run off it is
   # stopped after 2 idle minutes (dry run only logs it). Start it again from the web page.
   demo-web:
     image: nginx:alpine
-    container_name: jadock-demo-web
+    container_name: napdock-demo-web
     labels:
-      jadock.idle_minutes: "2"
-      jadock.stop_timeout: "5"
-      jadock.cpu_ceiling: "10"
+      napdock.idle_minutes: "2"
+      napdock.stop_timeout: "5"
+      napdock.cpu_ceiling: "10"
     ports:
       - "127.0.0.1:8081:80"
 
 volumes:
-  jadock-data:
+  napdock-data:
+    name: napdock-data   # fixed name: does not depend on the folder the project lives in

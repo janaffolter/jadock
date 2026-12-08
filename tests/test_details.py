@@ -1,10 +1,10 @@
 """Container pop-up: measured values and guarded deletion."""
 import pytest
 
-from jadock.docker_client import DockerService, JadockError
-from jadock.metrics import Measure, memory_usage
+from napdock.docker_client import DockerService, NapdockError
+from napdock.metrics import Measure, memory_usage
 
-H = {"X-Jadock": "1"}
+H = {"X-Napdock": "1"}
 SELF_ID = "5e1f" * 16  # a realistic (hex) container id
 
 
@@ -32,13 +32,13 @@ def test_measure_is_empty_only_when_nothing_is_known():
 def test_api_list_carries_measures_only_where_they_exist(client):
     by_name = {c["name"]: c for c in client.get("/api/containers").json()}
     assert by_name["web"]["measures"]["cpu_percent"] == 3.5 and by_name["web"]["measures"]["blk_bps"] is None
-    assert by_name["db"]["measures"] is None and by_name["jadock"]["measures"] is None
+    assert by_name["db"]["measures"] is None and by_name["napdock"]["measures"] is None
 
 
 def test_api_list_without_a_controller_has_no_measures(service, storage):
     from fastapi.testclient import TestClient
-    from jadock.api import create_app
-    from jadock.config import Settings
+    from napdock.api import create_app
+    from napdock.config import Settings
     c = TestClient(create_app(Settings(db_path=":memory:"), service, storage, None))
     assert all(x["measures"] is None for x in c.get("/api/containers").json())
 
@@ -49,7 +49,7 @@ class FakeApi:
         self.removed = []
 
     def inspect_container(self, ref):
-        return {"Id": ("b" * 64) if ref != "jadock" else SELF_ID, "Name": "/" + ref}
+        return {"Id": ("b" * 64) if ref != "napdock" else SELF_ID, "Name": "/" + ref}
 
     def remove_container(self, cid, v=False, force=False):
         self.removed.append((cid, v, force))
@@ -68,7 +68,7 @@ def service_with_fake():
 def test_remove_requires_the_exact_container_name():
     svc, api = service_with_fake()
     for wrong in ("", "Web", "web ", "wеb", "w", "web2"):
-        with pytest.raises(JadockError) as e:
+        with pytest.raises(NapdockError) as e:
             svc.remove("web", wrong)
         assert e.value.status == 400
     assert api.removed == []  # nothing was deleted
@@ -78,10 +78,10 @@ def test_remove_requires_the_exact_container_name():
     assert api.removed == [("b" * 64, False, False)]  # never forced, volumes kept
 
 
-def test_remove_never_deletes_jadock_itself():
+def test_remove_never_deletes_napdock_itself():
     svc, api = service_with_fake()
-    with pytest.raises(JadockError) as e:
-        svc.remove("jadock", "jadock")
+    with pytest.raises(NapdockError) as e:
+        svc.remove("napdock", "napdock")
     assert e.value.status == 409 and api.removed == []
 
 
@@ -112,8 +112,8 @@ def test_delete_without_confirmation_text_is_a_400(client, service, body):
     assert all(c[0] != "remove" for c in service.calls)
 
 
-def test_delete_jadock_is_refused(client):
-    r = client.post("/api/containers/jadock/delete", headers=H, json={"confirm_name": "jadock"})
+def test_delete_napdock_is_refused(client):
+    r = client.post("/api/containers/napdock/delete", headers=H, json={"confirm_name": "napdock"})
     assert r.status_code == 409 and "own container" in r.json()["error"]
 
 

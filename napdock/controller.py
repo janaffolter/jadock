@@ -70,7 +70,7 @@ class Controller:
 
     # -- measurements shown in the container pop-up ---------------------------
     def measures_snapshot(self) -> dict[str, dict[str, Any]]:
-        """Last measured values per container id (only containers Jadock actually samples)."""
+        """Last measured values per container id (only containers Napdock actually samples)."""
         now = self._wall()
         with self._lock:
             items = dict(self._measures)
@@ -86,11 +86,11 @@ class Controller:
     # -- lifecycle ---------------------------------------------------------
     async def start(self) -> None:
         self._wake = asyncio.Event()
-        self._task = asyncio.create_task(self._run(), name="jadock-controller")
+        self._task = asyncio.create_task(self._run(), name="napdock-controller")
         self._events_thread = threading.Thread(
             target=self._service.watch_start_events,
             args=(self._on_start_event, self._events_stop),
-            name="jadock-events",
+            name="napdock-events",
             daemon=True,
         )
         self._events_thread.start()

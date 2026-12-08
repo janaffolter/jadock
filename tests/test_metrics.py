@@ -1,4 +1,4 @@
-from jadock.metrics import IoCounters, counter_delta, cpu_percent, extract_counters, io_rates
+from napdock.metrics import IoCounters, counter_delta, cpu_percent, extract_counters, io_rates
 
 
 def stats(total, pre_total, system, pre_system, online=4):

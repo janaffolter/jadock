@@ -1,12 +1,12 @@
 """The Auto-stop checkbox: identity, persistence, API, and its effect on what is monitored."""
 import pytest
 
-from jadock.autostop import AutoStopStore, autostop_key
-from jadock.config import parse_policy
-from jadock.docker_client import DockerService, JadockError
-from jadock.storage import MIGRATIONS, Storage
+from napdock.autostop import AutoStopStore, autostop_key
+from napdock.config import parse_policy
+from napdock.docker_client import DockerService, NapdockError
+from napdock.storage import MIGRATIONS, Storage
 
-H = {"X-Jadock": "1"}
+H = {"X-Napdock": "1"}
 COMPOSE = {"com.docker.compose.project": "shop", "com.docker.compose.service": "web"}
 
 
@@ -32,7 +32,7 @@ def test_store_persists_across_restarts(tmp_path):
 
 def test_label_no_longer_enables_anything():
     # the old label is ignored: only the checkbox switches monitoring on
-    assert parse_policy({"jadock.autostop": "true"}).autostop is False
+    assert parse_policy({"napdock.autostop": "true"}).autostop is False
     assert parse_policy({}, autostop=True).autostop is True
 
 
@@ -57,11 +57,11 @@ class Api:
         return [
             {"Id": "a" * 64, "Names": ["/web"], "Image": "nginx", "State": "running", "Labels": {}},
             {"Id": "b" * 64, "Names": ["/shop-web-1"], "Image": "nginx", "State": "running", "Labels": COMPOSE},
-            {"Id": "c" * 64, "Names": ["/db"], "Image": "pg", "State": "running", "Labels": {"jadock.autostop": "true"}},
+            {"Id": "c" * 64, "Names": ["/db"], "Image": "pg", "State": "running", "Labels": {"napdock.autostop": "true"}},
         ]
 
     def inspect_container(self, ref):
-        return {"Id": "b" * 64, "Name": "/shop-web-1", "Config": {"Labels": {**COMPOSE, "jadock.protect": "true"}}}
+        return {"Id": "b" * 64, "Name": "/shop-web-1", "Config": {"Labels": {**COMPOSE, "napdock.protect": "true"}}}
 
 
 class Client:
@@ -86,8 +86,8 @@ def test_resolve_reports_switch_key_and_protection():
 @pytest.fixture
 def autostop_client(service, storage, controller):
     from fastapi.testclient import TestClient
-    from jadock.api import create_app
-    from jadock.config import Settings
+    from napdock.api import create_app
+    from napdock.config import Settings
     store = AutoStopStore(storage)
     app = create_app(Settings(db_path=":memory:"), service, storage, controller, autostop=store)
     return TestClient(app, raise_server_exceptions=False), store
@@ -115,9 +115,9 @@ def test_autostop_endpoint_rejects_bad_bodies(autostop_client, body):
     assert store.enabled_keys() == frozenset()
 
 
-def test_cannot_enable_for_jadock_itself_or_a_protected_container(autostop_client, service):
+def test_cannot_enable_for_napdock_itself_or_a_protected_container(autostop_client, service):
     client, store = autostop_client
-    r = client.post("/api/containers/jadock/autostop", headers=H, json={"enabled": True})
+    r = client.post("/api/containers/napdock/autostop", headers=H, json={"enabled": True})
     assert r.status_code == 409 and "own container" in r.json()["error"]
     # `db` is protected in the fake: enabling is refused, disabling is always allowed
     r = client.post("/api/containers/db/autostop", headers=H, json={"enabled": True})

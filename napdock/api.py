@@ -20,14 +20,14 @@ from . import __version__
 from .autostop import AutoStopStore
 from .config import Settings, SettingsError
 from .controller import Controller
-from .docker_client import ContainerInfo, ContainerRef, JadockError, is_running
+from .docker_client import ContainerInfo, ContainerRef, NapdockError, is_running
 from .links import build_links
 from .settings_store import SettingsStore
 from .storage import Storage
 
 log = logging.getLogger(__name__)
 
-CSRF_HEADER = "X-Jadock"
+CSRF_HEADER = "X-Napdock"
 INDEX_HTML = (Path(__file__).parent / "static" / "index.html").read_text(encoding="utf-8").replace("__VERSION__", __version__)
 CONTAINER_REF = r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"  # container id or name
 SECURITY_HEADERS = {
@@ -54,7 +54,7 @@ class Backend(Protocol):
 
 # --- pure helpers (unit-tested) ---------------------------------------------------
 def check_csrf_header(value: str | None) -> bool:
-    """State-changing requests must carry `X-Jadock: 1` (cross-site forms cannot set it)."""
+    """State-changing requests must carry `X-Napdock: 1` (cross-site forms cannot set it)."""
     return value == "1"
 
 
@@ -89,17 +89,17 @@ def serialize(c: ContainerInfo, measures: dict[str, Any] | None = None) -> dict[
         "autostop": c.policy.autostop,
         "protected": c.policy.protect,
         "ui": ui_for_state(c.state),  # extra field: keeps all UP/DOWN logic server-side
-        # extra field: "Open" links for running containers, Jadock itself included
+        # extra field: "Open" links for running containers, Napdock itself included
         # ({host} is filled in by the browser)
         "links": build_links(c.ports, c.labels) if c.running else [],
-        # extra field: last measured CPU / memory / I/O, or null when Jadock has no measurement for it
+        # extra field: last measured CPU / memory / I/O, or null when Napdock has no measurement for it
         "measures": (measures or {}).get(c.id),
     }
 
 
-def require_csrf(x_jadock: str | None = Header(default=None)) -> None:
-    if not check_csrf_header(x_jadock):
-        raise JadockError(403, f"Missing or invalid {CSRF_HEADER} header.")
+def require_csrf(x_napdock: str | None = Header(default=None)) -> None:
+    if not check_csrf_header(x_napdock):
+        raise NapdockError(403, f"Missing or invalid {CSRF_HEADER} header.")
 
 
 # --- app ------------------------------------------------------------------------
@@ -127,7 +127,7 @@ def create_app(
                 await asyncio.to_thread(close)
             storage.close()
 
-    app = FastAPI(title="Jadock", version=__version__, lifespan=lifespan,
+    app = FastAPI(title="Napdock", version=__version__, lifespan=lifespan,
                   docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.middleware("http")
@@ -141,8 +141,8 @@ def create_app(
     def error(status: int, message: str) -> JSONResponse:
         return JSONResponse({"error": message}, status_code=status)
 
-    @app.exception_handler(JadockError)
-    async def _jadock_error(_: Request, exc: JadockError) -> JSONResponse:
+    @app.exception_handler(NapdockError)
+    async def _napdock_error(_: Request, exc: NapdockError) -> JSONResponse:
         return error(exc.status, exc.message)
 
     @app.exception_handler(docker.errors.APIError)
@@ -225,7 +225,7 @@ def create_app(
         body = await read_json(request)
         confirm = body.get("confirm_name") if isinstance(body, dict) else None
         if not isinstance(confirm, str) or not confirm:
-            raise JadockError(400, "confirm_name (the container name) is required.")
+            raise NapdockError(400, "confirm_name (the container name) is required.")
         target = await asyncio.to_thread(perform, "delete", ref, confirm)
         return {"ok": True, "action": "delete", "id": target.id, "name": target.name}
 
@@ -233,9 +233,9 @@ def create_app(
         """Blocking: runs in a worker thread."""
         target = service.resolve(ref)
         if target.is_self:
-            raise JadockError(409, "Jadock does not monitor its own container.")
+            raise NapdockError(409, "Napdock does not monitor its own container.")
         if enabled and target.protected:
-            raise JadockError(409, "This container is protected (label jadock.protect=true), so it is never stopped automatically.")
+            raise NapdockError(409, "This container is protected (label napdock.protect=true), so it is never stopped automatically.")
         autostop.set(target.key, target.name, enabled)
         return target
 
@@ -244,7 +244,7 @@ def create_app(
         body = await read_json(request)
         enabled = body.get("enabled") if isinstance(body, dict) else None
         if not isinstance(enabled, bool):
-            raise JadockError(400, 'Expected a JSON body like {"enabled": true}.')
+            raise NapdockError(400, 'Expected a JSON body like {"enabled": true}.')
         target = await asyncio.to_thread(set_autostop, ref, enabled)
         return {"ok": True, "action": "autostop", "id": target.id, "name": target.name, "enabled": enabled}
 
@@ -258,7 +258,7 @@ def create_app(
         body = await read_json(request)
         values = body.get("values") if isinstance(body, dict) else None
         if not isinstance(values, dict) or not values:
-            raise JadockError(400, 'Expected a JSON body like {"values": {"dry_run": false}}.')
+            raise NapdockError(400, 'Expected a JSON body like {"values": {"dry_run": false}}.')
         await asyncio.to_thread(store.update, values)
         return store.describe()
 
@@ -273,11 +273,11 @@ def create_app(
 async def read_json(request: Request, limit: int = 16_384) -> Any:
     raw = await request.body()
     if len(raw) > limit:
-        raise JadockError(413, "Request body too large.")
+        raise NapdockError(413, "Request body too large.")
     try:
         return json.loads(raw or b"null")
     except ValueError:
-        raise JadockError(400, "Invalid JSON body.") from None
+        raise NapdockError(400, "Invalid JSON body.") from None
 
 
 def _audit(storage: Storage, cid: str, name: str, action: str, ok: bool, err: str | None) -> None:

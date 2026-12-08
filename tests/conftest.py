@@ -1,11 +1,11 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from jadock.api import create_app
-from jadock.config import Settings, parse_policy
-from jadock.docker_client import ContainerInfo, ContainerRef, JadockError
-from jadock.links import PortMapping
-from jadock.storage import Storage
+from napdock.api import create_app
+from napdock.config import Settings, parse_policy
+from napdock.docker_client import ContainerInfo, ContainerRef, NapdockError
+from napdock.links import PortMapping
+from napdock.storage import Storage
 
 SELF_ID = "s" * 64
 
@@ -20,18 +20,18 @@ class FakeService:
         self.calls = []
         self.containers = [
             info("a" * 64, "web", "running", {}, ports=[PortMapping(80, 8081)], autostop=True),
-            info("b" * 64, "db", "exited", {"jadock.protect": "true"}, ports=[PortMapping(80, 8082)]),
-            info(SELF_ID, "jadock", "running", is_self=True, ports=[PortMapping(8080, 8080)]),
+            info("b" * 64, "db", "exited", {"napdock.protect": "true"}, ports=[PortMapping(80, 8082)]),
+            info(SELF_ID, "napdock", "running", is_self=True, ports=[PortMapping(8080, 8080)]),
         ]
 
     def list_containers(self):
         return self.containers
 
     def resolve(self, ref):
-        from jadock.autostop import autostop_key
+        from napdock.autostop import autostop_key
         c = next((x for x in self.containers if ref in (x.name, x.id)), None)  # like Docker: id or name
         if c is None:
-            raise JadockError(404, "No such container")
+            raise NapdockError(404, "No such container")
         return ContainerRef(c.id, c.name, c.is_self, autostop_key(c.labels, c.name), c.policy.protect)
 
     def start(self, ref):
@@ -40,16 +40,16 @@ class FakeService:
 
     def stop(self, ref, timeout):
         self.calls.append(("stop", ref, timeout))
-        if ref == "jadock":
-            raise JadockError(409, "Jadock cannot stop its own container.")
+        if ref == "napdock":
+            raise NapdockError(409, "Napdock cannot stop its own container.")
         return ContainerRef("a" * 64, "web", False)
 
     def remove(self, ref, confirm_name):
         self.calls.append(("remove", ref, confirm_name))
-        if ref == "jadock":
-            raise JadockError(409, "Jadock cannot delete its own container.")
+        if ref == "napdock":
+            raise NapdockError(409, "Napdock cannot delete its own container.")
         if confirm_name != ref:
-            raise JadockError(400, "The confirmation text does not match the container name.")
+            raise NapdockError(400, "The confirmation text does not match the container name.")
         return ContainerRef("b" * 64, ref, False)
 
 

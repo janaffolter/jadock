@@ -44,8 +44,8 @@ def valid_url_template(value: str) -> bool:
 def build_links(ports: Iterable[PortMapping], labels: Mapping[str, str]) -> list[dict[str, str]]:
     """Links to show for a RUNNING container. URLs may contain `{host}` (replaced client-side).
 
-    * label `jadock.url=none` -> no links
-    * label `jadock.url=<http(s) url>` -> exactly that link
+    * label `napdock.url=none` -> no links
+    * label `napdock.url=<http(s) url>` -> exactly that link
     * otherwise one link per published TCP port that is not a well-known non-web port
     """
     raw = (labels.get(LABEL_URL) or "").strip()

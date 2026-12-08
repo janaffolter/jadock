@@ -7,11 +7,11 @@ from dataclasses import dataclass
 from typing import Any, Mapping
 
 # --- labels ---------------------------------------------------------------
-LABEL_PROTECT = "jadock.protect"
-LABEL_IDLE_MINUTES = "jadock.idle_minutes"
-LABEL_STOP_TIMEOUT = "jadock.stop_timeout"
-LABEL_CPU_CEILING = "jadock.cpu_ceiling"
-LABEL_URL = "jadock.url"
+LABEL_PROTECT = "napdock.protect"
+LABEL_IDLE_MINUTES = "napdock.idle_minutes"
+LABEL_STOP_TIMEOUT = "napdock.stop_timeout"
+LABEL_CPU_CEILING = "napdock.cpu_ceiling"
+LABEL_URL = "napdock.url"
 COMPOSE_PROJECT_LABEL = "com.docker.compose.project"
 COMPOSE_SERVICE_LABEL = "com.docker.compose.service"
 
@@ -57,36 +57,36 @@ class Field:
 
 
 FIELDS: tuple[Field, ...] = (
-    Field("dry_run", "JADOCK_DRY_RUN", "bool", True, "Auto-stop", "Dry run",
+    Field("dry_run", "NAPDOCK_DRY_RUN", "bool", True, "Auto-stop", "Dry run",
           "Only log what would be stopped. While this is on, nothing is ever stopped automatically."),
-    Field("sample_interval_s", "JADOCK_SAMPLE_INTERVAL", "float", 20.0, "Auto-stop", "Sampling interval",
+    Field("sample_interval_s", "NAPDOCK_SAMPLE_INTERVAL", "float", 20.0, "Auto-stop", "Sampling interval",
           "How often running containers with Auto-stop ticked are measured (15 to 30 s is recommended).", 5, 300, "s"),
-    Field("grace_minutes", "JADOCK_GRACE_MINUTES", "float", 10.0, "Auto-stop", "Grace period after a start",
+    Field("grace_minutes", "NAPDOCK_GRACE_MINUTES", "float", 10.0, "Auto-stop", "Grace period after a start",
           "A container that was just started is not auto-stopped for this long.", 0, 1440, "min"),
-    Field("default_idle_minutes", "JADOCK_DEFAULT_IDLE_MINUTES", "float", DEFAULT_IDLE_MINUTES,
+    Field("default_idle_minutes", "NAPDOCK_DEFAULT_IDLE_MINUTES", "float", DEFAULT_IDLE_MINUTES,
           "Container defaults", "Idle time before stop",
-          "Used for containers without a jadock.idle_minutes label.", 0.5, 10080, "min"),
-    Field("default_stop_timeout", "JADOCK_DEFAULT_STOP_TIMEOUT", "int", DEFAULT_STOP_TIMEOUT,
+          "Used for containers without a napdock.idle_minutes label.", 0.5, 10080, "min"),
+    Field("default_stop_timeout", "NAPDOCK_DEFAULT_STOP_TIMEOUT", "int", DEFAULT_STOP_TIMEOUT,
           "Container defaults", "Graceful stop timeout",
-          "Used for containers without a jadock.stop_timeout label: seconds before the container is killed.",
+          "Used for containers without a napdock.stop_timeout label: seconds before the container is killed.",
           0, 600, "s"),
-    Field("default_cpu_ceiling", "JADOCK_DEFAULT_CPU_CEILING", "float", DEFAULT_CPU_CEILING,
+    Field("default_cpu_ceiling", "NAPDOCK_DEFAULT_CPU_CEILING", "float", DEFAULT_CPU_CEILING,
           "Container defaults", "CPU ceiling",
-          "Used for containers without a jadock.cpu_ceiling label: CPU % of one core below which a sample counts as quiet.",
+          "Used for containers without a napdock.cpu_ceiling label: CPU % of one core below which a sample counts as quiet.",
           0.1, 100, "%"),
-    Field("require_low_io", "JADOCK_REQUIRE_LOW_IO", "bool", False, "Network and disk I/O", "Also require low I/O",
+    Field("require_low_io", "NAPDOCK_REQUIRE_LOW_IO", "bool", False, "Network and disk I/O", "Also require low I/O",
           "A sample only counts as quiet if network and disk traffic are under the limits below as well."),
-    Field("net_idle_bps", "JADOCK_NET_IDLE_BPS", "float", 10_240.0, "Network and disk I/O", "Network limit",
+    Field("net_idle_bps", "NAPDOCK_NET_IDLE_BPS", "float", 10_240.0, "Network and disk I/O", "Network limit",
           "Network traffic (rx + tx) under which a container counts as quiet.", 0, 1e12, "B/s"),
-    Field("blk_idle_bps", "JADOCK_BLOCK_IDLE_BPS", "float", 10_240.0, "Network and disk I/O", "Disk limit",
+    Field("blk_idle_bps", "NAPDOCK_BLOCK_IDLE_BPS", "float", 10_240.0, "Network and disk I/O", "Disk limit",
           "Block I/O (read + write) under which a container counts as quiet.", 0, 1e12, "B/s"),
-    Field("learning", "JADOCK_LEARNING", "bool", True, "Learning", "Learn thresholds",
+    Field("learning", "NAPDOCK_LEARNING", "bool", True, "Learning", "Learn thresholds",
           "Learn per-container idle thresholds from quiet periods. Samples are recorded either way."),
-    Field("learn_min_hours", "JADOCK_LEARN_MIN_HOURS", "float", 24.0, "Learning", "Minimum data age",
+    Field("learn_min_hours", "NAPDOCK_LEARN_MIN_HOURS", "float", 24.0, "Learning", "Minimum data age",
           "Learned thresholds become active only after this many hours of data.", 0, 8760, "h"),
-    Field("learn_min_samples", "JADOCK_LEARN_MIN_SAMPLES", "int", 200, "Learning", "Minimum samples",
+    Field("learn_min_samples", "NAPDOCK_LEARN_MIN_SAMPLES", "int", 200, "Learning", "Minimum samples",
           "... and only after this many gated one-minute samples.", 1, 10_000_000),
-    Field("learn_percentile", "JADOCK_LEARN_PERCENTILE", "float", 95.0, "Learning", "Percentile",
+    Field("learn_percentile", "NAPDOCK_LEARN_PERCENTILE", "float", 95.0, "Learning", "Percentile",
           "Percentile of quiet samples used for the learned threshold (90 to 95).", 90, 95, "th"),
 )
 FIELDS_BY_NAME: dict[str, Field] = {f.name: f for f in FIELDS}
@@ -174,7 +174,7 @@ def parse_policy(
     defaults: PolicyDefaults = PolicyDefaults(),
     autostop: bool = False,
 ) -> ContainerPolicy:
-    """Read jadock.* labels. Missing or invalid values fall back to the (editable) defaults.
+    """Read napdock.* labels. Missing or invalid values fall back to the (editable) defaults.
 
     `autostop` is NOT a label: it comes from the Auto-stop checkbox (see autostop.py).
     """
@@ -220,7 +220,7 @@ class Settings:
     default_cpu_ceiling: float = DEFAULT_CPU_CEILING
     # --- environment only ---
     max_gap_s: float = 0.0  # 0 = derive from the sample interval
-    db_path: str = "/data/jadock.db"
+    db_path: str = "/data/napdock.db"
     docker_host: str = "unix:///var/run/docker.sock"
     docker_timeout_s: float = 60.0
     self_id: str | None = None
@@ -247,11 +247,11 @@ class Settings:
         editable = {f.name: parse_env(env, f) for f in FIELDS}
         return cls(
             **editable,
-            max_gap_s=_env_float(env, "JADOCK_MAX_GAP_SECONDS", 0.0, 0.0, 3600.0),
-            db_path=env.get("JADOCK_DB_PATH", "/data/jadock.db"),
-            docker_host=env.get("JADOCK_DOCKER_HOST", "unix:///var/run/docker.sock"),
-            self_id=(env.get("JADOCK_SELF_ID") or env.get("HOSTNAME") or None),
-            host=env.get("JADOCK_HOST", "0.0.0.0"),
-            port=int(_env_float(env, "JADOCK_PORT", 8080, 1, 65535)),
-            log_level=env.get("JADOCK_LOG_LEVEL", "INFO"),
+            max_gap_s=_env_float(env, "NAPDOCK_MAX_GAP_SECONDS", 0.0, 0.0, 3600.0),
+            db_path=env.get("NAPDOCK_DB_PATH", "/data/napdock.db"),
+            docker_host=env.get("NAPDOCK_DOCKER_HOST", "unix:///var/run/docker.sock"),
+            self_id=(env.get("NAPDOCK_SELF_ID") or env.get("HOSTNAME") or None),
+            host=env.get("NAPDOCK_HOST", "0.0.0.0"),
+            port=int(_env_float(env, "NAPDOCK_PORT", 8080, 1, 65535)),
+            log_level=env.get("NAPDOCK_LOG_LEVEL", "INFO"),
         )
