@@ -10,22 +10,29 @@ from jadock.storage import Storage
 SELF_ID = "s" * 64
 
 
-def info(cid, name, state, labels=None, is_self=False, ports=()):
+def info(cid, name, state, labels=None, is_self=False, ports=(), autostop=False):
     labels = labels or {}
-    return ContainerInfo(cid, name, "img:1", state, labels, is_self, parse_policy(labels), tuple(ports))
+    return ContainerInfo(cid, name, "img:1", state, labels, is_self, parse_policy(labels, autostop=autostop), tuple(ports))
 
 
 class FakeService:
     def __init__(self):
         self.calls = []
         self.containers = [
-            info("a" * 64, "web", "running", {"jadock.autostop": "true"}, ports=[PortMapping(80, 8081)]),
+            info("a" * 64, "web", "running", {}, ports=[PortMapping(80, 8081)], autostop=True),
             info("b" * 64, "db", "exited", {"jadock.protect": "true"}, ports=[PortMapping(80, 8082)]),
             info(SELF_ID, "jadock", "running", is_self=True, ports=[PortMapping(8080, 8080)]),
         ]
 
     def list_containers(self):
         return self.containers
+
+    def resolve(self, ref):
+        from jadock.autostop import autostop_key
+        c = next((x for x in self.containers if ref in (x.name, x.id)), None)  # like Docker: id or name
+        if c is None:
+            raise JadockError(404, "No such container")
+        return ContainerRef(c.id, c.name, c.is_self, autostop_key(c.labels, c.name), c.policy.protect)
 
     def start(self, ref):
         self.calls.append(("start", ref))

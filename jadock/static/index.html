@@ -104,18 +104,19 @@
 
   /* ---- list view: a table in a panel ---- */
   .view-list .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); overflow: hidden; }
-  .view-list .thead, .view-list .item { display: grid; grid-template-columns: 140px minmax(150px, 1.3fr) minmax(140px, 1.5fr) minmax(110px, 1fr) 108px; align-items: center; gap: 16px; padding: 0 20px; }
+  .view-list .thead, .view-list .item { display: grid; grid-template-columns: 140px 88px minmax(150px, 1.3fr) minmax(140px, 1.5fr) minmax(110px, 1fr) 108px; align-items: center; gap: 16px; padding: 0 20px; }
   .thead { height: 42px; background: var(--surface-2); border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12.5px; font-weight: 600; }
   .view-list .item { min-height: 66px; padding-top: 10px; padding-bottom: 10px; }
   .view-list .item + .item { border-top: 1px solid var(--line); }
   .view-list .item:hover { background: var(--surface-2); }
+  .thead span:nth-child(2) { text-align: center; }
   .view-list .c-links:empty::before { content: "\2014"; color: var(--muted); }
   .view-list .c-action { text-align: right; }
 
   /* ---- cards view ---- */
   .view-cards .thead { display: none; }
   .view-cards ul#list { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 16px; }
-  .view-cards .item { position: relative; display: grid; grid-template-columns: 1fr auto; grid-template-areas: "name status" "image image" "links links" "action action"; grid-template-rows: auto auto 1fr auto; gap: 8px 12px; padding: 20px 18px 16px; overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+  .view-cards .item { position: relative; display: grid; grid-template-columns: 1fr auto; grid-template-areas: "name status" "image image" "links links" "auto auto" "action action"; grid-template-rows: auto auto 1fr auto auto; gap: 8px 12px; padding: 20px 18px 16px; overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
   .view-cards .item::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: currentColor; }
   .view-cards .green::before { color: var(--up); box-shadow: var(--glow); }
   .view-cards .red::before { color: var(--down); }
@@ -123,10 +124,16 @@
   .view-cards .c-status { grid-area: status; }
   .view-cards .c-image { grid-area: image; }
   .view-cards .c-links { grid-area: links; }
+  .view-cards .c-autostop { grid-area: auto; justify-content: flex-start; }
   .view-cards .c-links:empty { display: none; }
   .view-cards .c-action { grid-area: action; margin-top: 8px; }
   .view-cards .btn { width: 100%; }
 
+  .c-autostop { display: flex; align-items: center; justify-content: center; }
+  .auto { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; }
+  .auto input { width: 18px; height: 18px; margin: 0; accent-color: var(--up); cursor: pointer; }
+  .auto input:disabled { cursor: not-allowed; opacity: .45; }
+  .view-list .auto-text { display: none; }
   .name-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
   .name-link:hover { color: var(--link); text-decoration: underline; }
   .page-settings .search, .page-settings .seg { display: none; }
@@ -210,10 +217,12 @@
     .search { flex: 1 1 180px; }
     .content { padding: 16px; }
     .view-list .thead { display: none; }
-    .view-list .item { grid-template-columns: 1fr auto; grid-template-areas: "name status" "image image" "links links" "action action"; gap: 8px 12px; padding: 14px 16px; }
+    .view-list .item { grid-template-columns: 1fr auto; grid-template-areas: "name status" "image image" "links links" "auto auto" "action action"; gap: 8px 12px; padding: 14px 16px; }
     .view-list .c-name { grid-area: name; } .view-list .c-status { grid-area: status; }
     .view-list .c-image { grid-area: image; } .view-list .c-links { grid-area: links; }
     .view-list .c-links:empty { display: none; }
+    .view-list .c-autostop { grid-area: auto; justify-content: flex-start; }
+    .view-list .auto-text { display: inline; }
     .view-list .c-action { grid-area: action; text-align: left; }
     .set-row { grid-template-columns: 1fr; }
     .set-control { justify-content: flex-start; }
@@ -280,7 +289,7 @@
       <div id="notice" class="notice" role="status" hidden></div>
       <div id="containers-view">
       <div class="panel">
-        <div class="thead" aria-hidden="true"><span>Status</span><span>Name</span><span>Image</span><span>Link</span><span></span></div>
+        <div class="thead" aria-hidden="true"><span>Status</span><span>Auto-stop</span><span>Name</span><span>Image</span><span>Link</span><span></span></div>
         <ul id="list" aria-live="polite"></ul>
         <div class="empty" id="empty" hidden></div>
       </div>
@@ -383,6 +392,7 @@
   let deleting = false;
   let noticeTimer = null;
   const inFlight = new Set(); // container ids with a start/stop request in progress
+  const autoBusy = new Set(); // container ids with an Auto-stop change in progress
 
   const store = {
     get(key) { try { return localStorage.getItem(key); } catch (_) { return null; } },
@@ -538,7 +548,6 @@
     nameCell.appendChild(name);
     const tags = el("div", "tags");
     if (c.is_self) tags.appendChild(el("span", "tag", "this is Jadock"));
-    if (c.autostop) tags.appendChild(el("span", "tag", "auto-stop"));
     if (c.protected) tags.appendChild(el("span", "tag", "protected"));
     nameCell.appendChild(tags);
 
@@ -550,6 +559,21 @@
     const links = el("div", "c-links");
     for (const link of c.links || []) links.appendChild(linkFor(link));
 
+    // Auto-stop checkbox: ticked = Jadock measures this container and stops it when idle
+    const autoCell = el("div", "c-autostop");
+    const autoLabel = el("label", "auto");
+    const autoBox = el("input");
+    autoBox.type = "checkbox";
+    autoBox.checked = c.autostop;
+    autoBox.disabled = autoBusy.has(c.id) || c.is_self || (c.protected && !c.autostop);
+    autoBox.setAttribute("aria-label", "Auto-stop " + c.name);
+    autoLabel.title = c.is_self ? "Jadock does not monitor its own container"
+      : c.protected && !c.autostop ? "Protected by the label jadock.protect=true: never stopped automatically"
+      : "Stop this container automatically when it has been idle";
+    autoBox.addEventListener("change", () => toggleAutostop(c, autoBox.checked));
+    autoLabel.append(autoBox, el("span", "auto-text", "Auto-stop"));
+    autoCell.appendChild(autoLabel);
+
     const action = el("div", "c-action");
     const button = el("button", "btn " + (c.ui.action === "start" ? "btn-start" : "btn-stop"), busy ? "Working\u2026" : c.ui.button);
     button.type = "button";
@@ -558,7 +582,7 @@
     button.addEventListener("click", () => act(c));
     action.appendChild(button);
 
-    item.append(status, nameCell, image, links, action);
+    item.append(status, autoCell, nameCell, image, links, action);
     return item;
   }
 
@@ -580,7 +604,7 @@
     summaryEl.textContent = page === "containers" && containers.length ? shown.length + " shown" : "";
 
     // Rebuild the list only when something visible changed (keeps keyboard focus between polls).
-    const sig = JSON.stringify([view, filter, query, [...inFlight].sort(),
+    const sig = JSON.stringify([view, filter, query, [...inFlight].sort(), [...autoBusy].sort(),
       shown.map((c) => [c.id, c.name, c.image, c.state, c.is_self, c.autostop, c.protected, c.links])]);
     if (sig !== lastSig) {
       lastSig = sig;
@@ -589,6 +613,21 @@
     emptyEl.textContent = containers.length === 0 ? "No containers found on this host." : "No containers match your filter.";
     emptyEl.hidden = shown.length > 0;
     renderDetail();
+  }
+
+  async function toggleAutostop(c, enabled) {
+    if (autoBusy.has(c.id)) return;
+    autoBusy.add(c.id);
+    c.autostop = enabled; // show the new state at once; the refresh below restores the truth if it failed
+    render();
+    try {
+      await request("/api/containers/" + encodeURIComponent(c.id) + "/autostop", "POST", { enabled });
+    } catch (err) {
+      showError("Could not " + (enabled ? "enable" : "disable") + " auto-stop for " + c.name, err.message);
+    } finally {
+      autoBusy.delete(c.id);
+      await refresh();
+    }
   }
 
   async function act(c) {

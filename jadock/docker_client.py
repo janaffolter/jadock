@@ -4,12 +4,13 @@ from __future__ import annotations
 import logging
 import re
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping
 
 import docker
 
-from .config import ContainerPolicy, PolicyDefaults, Settings, parse_policy
+from .autostop import AutoStopStore, autostop_key
+from .config import LABEL_PROTECT, ContainerPolicy, PolicyDefaults, Settings, parse_bool, parse_policy
 from .learning import container_key
 from .links import PortMapping, parse_ports
 
@@ -37,6 +38,8 @@ class ContainerRef:
     id: str
     name: str
     is_self: bool
+    key: str = ""  # identity of the Auto-stop switch (see autostop_key)
+    protected: bool = False  # label jadock.protect=true
 
 
 @dataclass(frozen=True)
@@ -57,6 +60,10 @@ class ContainerInfo:
     @property
     def key(self) -> str:
         return container_key(self.labels, self.name, self.image)
+
+    @property
+    def autostop_key(self) -> str:
+        return autostop_key(self.labels, self.name)
 
 
 def make_client(settings: Settings) -> docker.DockerClient:
@@ -83,7 +90,9 @@ class DockerService:
         client_factory: Callable[[], docker.DockerClient],
         self_id: str | None,
         defaults_provider: Callable[[], PolicyDefaults] | None = None,
+        autostop: AutoStopStore | None = None,
     ) -> None:
+        self._autostop = autostop or AutoStopStore()
         self._factory = client_factory
         self._defaults = defaults_provider or PolicyDefaults
         self._client: docker.DockerClient | None = None
@@ -127,7 +136,7 @@ class DockerService:
                     state=str(item.get("State") or "unknown").lower(),
                     labels=labels,
                     is_self=self.is_self(cid, name),
-                    policy=parse_policy(labels, defaults),
+                    policy=parse_policy(labels, defaults, self._autostop.is_enabled(autostop_key(labels, name))),
                     ports=parse_ports(item.get("Ports")),
                 )
             )
@@ -137,7 +146,10 @@ class DockerService:
         data = self.client.api.inspect_container(ref)
         cid = data["Id"]
         name = str(data.get("Name", "")).lstrip("/") or cid[:12]
-        return ContainerRef(cid, name, self.is_self(cid, name))
+        labels = (data.get("Config") or {}).get("Labels") or {}
+        return ContainerRef(
+            cid, name, self.is_self(cid, name), autostop_key(labels, name), parse_bool(labels.get(LABEL_PROTECT))
+        )
 
     def stats(self, container_id: str) -> dict[str, Any]:
         """One stats sample (stream=False). Docker fills precpu_stats with a previous reading."""

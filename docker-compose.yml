@@ -1,7 +1,7 @@
 services:
   jadock:
     build: .
-    image: jadock:0.2.0
+    image: jadock:0.3.0
     container_name: jadock
     restart: unless-stopped
     ports:
@@ -30,13 +30,12 @@ services:
     security_opt:
       - no-new-privileges:true
 
-  # Example opted-in container. With JADOCK_DRY_RUN=false it is stopped after
-  # 2 idle minutes (dry-run only logs it). Start it again from the web page.
+  # Example container: tick its "Auto-stop" checkbox on the Jadock page. With dry run off it is
+  # stopped after 2 idle minutes (dry run only logs it). Start it again from the web page.
   demo-web:
     image: nginx:alpine
     container_name: jadock-demo-web
     labels:
-      jadock.autostop: "true"
       jadock.idle_minutes: "2"
       jadock.stop_timeout: "5"
       jadock.cpu_ceiling: "10"

@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from typing import Any, Mapping
 
 # --- labels ---------------------------------------------------------------
-LABEL_AUTOSTOP = "jadock.autostop"
 LABEL_PROTECT = "jadock.protect"
 LABEL_IDLE_MINUTES = "jadock.idle_minutes"
 LABEL_STOP_TIMEOUT = "jadock.stop_timeout"
@@ -61,7 +60,7 @@ FIELDS: tuple[Field, ...] = (
     Field("dry_run", "JADOCK_DRY_RUN", "bool", True, "Auto-stop", "Dry run",
           "Only log what would be stopped. While this is on, nothing is ever stopped automatically."),
     Field("sample_interval_s", "JADOCK_SAMPLE_INTERVAL", "float", 20.0, "Auto-stop", "Sampling interval",
-          "How often running, opted-in containers are measured (15 to 30 s is recommended).", 5, 300, "s"),
+          "How often running containers with Auto-stop ticked are measured (15 to 30 s is recommended).", 5, 300, "s"),
     Field("grace_minutes", "JADOCK_GRACE_MINUTES", "float", 10.0, "Auto-stop", "Grace period after a start",
           "A container that was just started is not auto-stopped for this long.", 0, 1440, "min"),
     Field("default_idle_minutes", "JADOCK_DEFAULT_IDLE_MINUTES", "float", DEFAULT_IDLE_MINUTES,
@@ -170,11 +169,18 @@ def _label_float(labels: Mapping[str, str], name: str, default: float, lo: float
     return value
 
 
-def parse_policy(labels: Mapping[str, str] | None, defaults: PolicyDefaults = PolicyDefaults()) -> ContainerPolicy:
-    """Read jadock.* labels. Missing or invalid values fall back to the (editable) defaults."""
+def parse_policy(
+    labels: Mapping[str, str] | None,
+    defaults: PolicyDefaults = PolicyDefaults(),
+    autostop: bool = False,
+) -> ContainerPolicy:
+    """Read jadock.* labels. Missing or invalid values fall back to the (editable) defaults.
+
+    `autostop` is NOT a label: it comes from the Auto-stop checkbox (see autostop.py).
+    """
     labels = labels or {}
     return ContainerPolicy(
-        autostop=parse_bool(labels.get(LABEL_AUTOSTOP)),
+        autostop=autostop,
         protect=parse_bool(labels.get(LABEL_PROTECT)),
         idle_minutes=_label_float(labels, LABEL_IDLE_MINUTES, defaults.idle_minutes, 0.5, 10_080),
         stop_timeout=int(_label_float(labels, LABEL_STOP_TIMEOUT, defaults.stop_timeout, 0, 600)),

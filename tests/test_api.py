@@ -135,3 +135,11 @@ def test_page_has_settings_gear_container_pop_up_and_delete_guard():
         assert marker in INDEX_HTML, marker
     # the gear sits right after the theme button
     assert INDEX_HTML.index('id="theme-btn"') < INDEX_HTML.index('id="settings-btn"')
+
+
+def test_page_has_the_auto_stop_checkbox_column_right_after_status():
+    from jadock.api import INDEX_HTML
+    assert "<span>Status</span><span>Auto-stop</span><span>Name</span>" in INDEX_HTML  # header order
+    assert INDEX_HTML.index("c-autostop") < INDEX_HTML.index('"c-name"')
+    assert "item.append(status, autoCell, nameCell" in INDEX_HTML  # cell order: status, auto-stop, name, ...
+    assert '/autostop", "POST", { enabled }' in INDEX_HTML and 'autoBox.type = "checkbox"' in INDEX_HTML

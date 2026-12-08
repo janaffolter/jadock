@@ -1,6 +1,6 @@
 # Multi-arch friendly: python:3.12-slim is published for amd64 and arm64 and all
 # dependencies are pure-Python or ship manylinux wheels, so nothing is compiled.
-#   docker buildx build --platform linux/amd64,linux/arm64 -t jadock:0.2.0 .
+#   docker buildx build --platform linux/amd64,linux/arm64 -t jadock:0.3.0 .
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \

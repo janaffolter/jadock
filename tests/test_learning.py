@@ -5,7 +5,7 @@ from jadock.learning import (
     clamp, compute_threshold, container_key, ewma_step, percentile,
 )
 from jadock.metrics import IoRates
-from jadock.storage import Storage
+from jadock.storage import SCHEMA_VERSION, Storage
 
 P = LearnParams()
 RATES = IoRates(net_bps=100.0, blk_bps=100.0)
@@ -193,4 +193,4 @@ def test_false_positive_is_recorded_but_not_applied_when_learning_is_off():
 
 
 def test_schema_version_table():
-    assert Storage(":memory:").schema_version() == 2
+    assert Storage(":memory:").schema_version() == SCHEMA_VERSION

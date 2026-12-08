@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 # Add future migrations as MIGRATIONS[2] = "...", MIGRATIONS[3] = "..." and bump SCHEMA_VERSION.
 MIGRATIONS: dict[int, str] = {
@@ -85,6 +85,14 @@ MIGRATIONS: dict[int, str] = {
     CREATE TABLE settings (
         key        TEXT PRIMARY KEY,
         value      TEXT NOT NULL,
+        updated_ts REAL NOT NULL
+    );
+    """,
+    # v3: containers with the "Auto-stop" checkbox ticked on the page (replaces the jadock.autostop label).
+    3: """
+    CREATE TABLE autostop (
+        key        TEXT PRIMARY KEY,
+        name       TEXT NOT NULL,
         updated_ts REAL NOT NULL
     );
     """,
@@ -243,6 +251,21 @@ class Storage:
     def clear_settings(self) -> None:
         with self._lock, self._conn:
             self._conn.execute("DELETE FROM settings")
+
+    # -- auto-stop switches ---------------------------------------------------
+    def load_autostop(self) -> dict[str, str]:
+        with self._lock:
+            rows = self._conn.execute("SELECT key, name FROM autostop").fetchall()
+        return {r["key"]: r["name"] for r in rows}
+
+    def set_autostop(self, key: str, name: str, enabled: bool) -> None:
+        with self._lock, self._conn:
+            if enabled:
+                self._conn.execute(
+                    "INSERT OR REPLACE INTO autostop (key, name, updated_ts) VALUES (?, ?, ?)", (key, name, time.time())
+                )
+            else:
+                self._conn.execute("DELETE FROM autostop WHERE key = ?", (key,))
 
     # -- feedback -----------------------------------------------------------
     def add_feedback(

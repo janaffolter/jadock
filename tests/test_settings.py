@@ -4,7 +4,7 @@ import pytest
 
 from jadock.config import (FIELDS, FIELDS_BY_NAME, PolicyDefaults, Settings, SettingsError, coerce, parse_policy)
 from jadock.settings_store import SettingsStore
-from jadock.storage import MIGRATIONS, Storage
+from jadock.storage import SCHEMA_VERSION, MIGRATIONS, Storage
 
 H = {"X-Jadock": "1"}
 
@@ -42,7 +42,7 @@ def test_coerce_normalises_types():
 # --- label defaults are editable -------------------------------------------------------------------
 def test_policy_uses_editable_defaults_but_labels_still_win():
     d = PolicyDefaults(idle_minutes=30, stop_timeout=20, cpu_ceiling=5)
-    p = parse_policy({"jadock.autostop": "true"}, d)
+    p = parse_policy({}, d)
     assert (p.idle_minutes, p.stop_timeout, p.cpu_ceiling) == (30, 20, 5)
     p = parse_policy({"jadock.idle_minutes": "2", "jadock.stop_timeout": "1", "jadock.cpu_ceiling": "50"}, d)
     assert (p.idle_minutes, p.stop_timeout, p.cpu_ceiling) == (2, 1, 50)
@@ -100,7 +100,7 @@ def test_migration_from_v1_keeps_rows_and_allows_delete_actions(tmp_path):
     conn.commit(); conn.close()
 
     storage = Storage(path)
-    assert storage.schema_version() == 2
+    assert storage.schema_version() == SCHEMA_VERSION
     storage.log_action("c", "web", "delete", "ui", "manual delete from the web UI")
     actions = storage.recent_actions()
     assert [a["action"] for a in actions] == ["delete", "stop"] and actions[1]["reason"] == "old row"

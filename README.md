@@ -3,7 +3,7 @@
 # Jadock
 
 One small container that gives you **a web page to start/stop any Docker container on the
-local host** and **a controller that stops idle containers automatically** (opt-in, per
+local host** and **a controller that stops idle containers automatically** (you tick the **Auto-stop** checkbox per
 container), with a **learning function** that tightens the idle thresholds from observed
 behaviour.
 
@@ -18,7 +18,7 @@ change. The same two commands install it the first time and update it later:
 
 ```bash
 cd ~/GitHub                                   # the folder that CONTAINS (or will contain) jadock/
-unzip -o ~/Downloads/jadock-0.2.0.zip         # overwrites the project files in jadock/
+unzip -o ~/Downloads/jadock-0.3.0.zip         # overwrites the project files in jadock/
 bash jadock/redeploy.sh                       # rebuilds and replaces the containers
 ```
 
@@ -33,7 +33,7 @@ version, so you can always tell which build you are looking at.
 Prefer to do it by hand? `export DOCKER_GID=$(stat -c '%g' /var/run/docker.sock)` (Docker Desktop:
 `DOCKER_GID=0`) and `docker compose up -d --build --force-recreate`.
 
-The Compose file also starts `jadock-demo-web` (nginx, opted in with a 2-minute idle window).
+The Compose file also starts `jadock-demo-web` (nginx, 2-minute idle window). Tick its **Auto-stop** checkbox on the page to try it.
 **Jadock starts in dry-run mode**: the controller only logs what it *would* stop
 (`docker logs -f jadock`). When you are happy with the log, set `JADOCK_DRY_RUN=false`:
 
@@ -41,12 +41,13 @@ The Compose file also starts `jadock-demo-web` (nginx, opted in with a 2-minute 
 JADOCK_DRY_RUN=false docker compose up -d
 ```
 
-Multi-arch image: `docker buildx build --platform linux/amd64,linux/arm64 -t jadock:0.2.0 .`
+Multi-arch image: `docker buildx build --platform linux/amd64,linux/arm64 -t jadock:0.3.0 .`
 
 ## Web page
 
 A Headlamp-style console in the colours of the Jadock logo (near-black navy, mint, cyan):
 
+* **Auto-stop column:** right after Status, a **checkbox per container** switches auto-stop on or off (cards show it as a labelled checkbox). See [Auto-stop checkbox](#auto-stop-checkbox).
 * **Sidebar:** logo and the containers views **All / Running / Stopped / Auto-stop**, each with a live count.
 * **Top bar:** page title, a **filter box** (name or image), the **Cards / List** switch and a
   **dark / light** theme toggle. Cards, list and theme are remembered in your browser; dark is the default.
@@ -67,6 +68,21 @@ A Headlamp-style console in the colours of the Jadock logo (near-black navy, min
 * Small screens: the sidebar becomes a scrolling strip and rows stack like cards.
 * The page is one static HTML file with no external resources: the logo is embedded, so it works offline.
 
+### Auto-stop checkbox
+
+Ticking the checkbox tells Jadock to **measure that container and stop it when it has been idle**. Unticked containers are never touched.
+
+* The choice is saved in the database, so it survives restarts of Jadock and recreating the container.
+  Containers started by Compose are identified by **project + service** (all replicas of a service share the box);
+  other containers by their **name**.
+* It takes effect at the next sampling interval. A newly ticked container needs a full idle window before it can be stopped.
+* The box is disabled for **Jadock itself** and for containers carrying the label `jadock.protect=true` (never stopped automatically).
+  A protected container that was ticked earlier can still be unticked.
+* While the request is running the box is disabled. If the server refuses, the page shows the message and puts the box back.
+* The sidebar's **Auto-stop** view lists the ticked containers.
+* **Upgrading from 0.2:** the label `jadock.autostop` is **no longer read**. Containers that had it are not monitored until you tick their box.
+  The other labels (`jadock.protect`, `jadock.idle_minutes`, ...) work as before.
+
 ### Container pop-up: measures and deletion
 
 Click a container's **name** (cards and list) to open its pop-up.
@@ -74,7 +90,7 @@ Click a container's **name** (cards and list) to open its pop-up.
 **Last measured values** (CPU, memory, I/O):
 * Shown **only when Jadock has a measurement** for that container, and only the values it has.
   Otherwise the whole section is hidden.
-* Jadock measures **running containers with `jadock.autostop=true`** that are not protected (and not Jadock itself),
+* Jadock measures **running containers whose Auto-stop box is ticked** that are not protected (and not Jadock itself),
   every sampling interval. Other containers have no measurements; the section does not appear for them.
 * CPU is in **percent of one core** (as in `docker stats`), memory is the working set without page cache (with the limit
   Docker reports), I/O is network (rx + tx) and disk (read + write) in bytes per second since the previous sample.
@@ -117,10 +133,11 @@ and Learning. The gear again (or any sidebar item) goes back to the containers. 
 
 ## Labels reference
 
+Whether a container is monitored is **not** a label: it is the Auto-stop checkbox on the page. These optional labels fine-tune containers:
+
 | Label | Default | Meaning |
 |---|---|---|
-| `jadock.autostop=true` | off | Opt in. Containers without it are never touched. |
-| `jadock.protect=true` | off | Never auto-stopped (even if `autostop` is also set). Manual stop still works. |
+| `jadock.protect=true` | off | Never auto-stopped, and its Auto-stop box cannot be ticked. Manual stop still works. |
 | `jadock.idle_minutes` | `15` | Minutes of continuous quiet before the container is stopped (0.5 to 10080). |
 | `jadock.stop_timeout` | `10` | Seconds of graceful shutdown before SIGKILL (0 to 600). |
 | `jadock.url` | automatic | Link shown on a running container: an `http(s)` URL (may contain `{host}`), or `none` to hide links. Default: one link per published web port. |
@@ -166,15 +183,16 @@ Invalid values (e.g. `JADOCK_DRY_RUN=ture`) stop Jadock at startup with a clear 
 | `GET /api/settings` | `values`, `defaults`, `overridden`, and `fields` (the description the settings page is built from). |
 | `POST /api/settings` | Body `{"values": {"dry_run": false}}`. Header `X-Jadock: 1`. All or nothing; `422` with the reason for an invalid value. |
 | `POST /api/settings/reset` | Header `X-Jadock: 1`. Back to the environment defaults. |
+| `POST /api/containers/{id-or-name}/autostop` | Body `{"enabled": true}`. Header `X-Jadock: 1`. `409` for Jadock itself, or when enabling a protected container. |
 | `POST /api/containers/{id-or-name}/delete` | Body `{"confirm_name": "<exact container name>"}`. Header `X-Jadock: 1`. `400` if the text does not match, `409` for Jadock itself or when Docker refuses (e.g. running). |
-| `GET /healthz` | `{"status": "ok", "version": "0.2.0"}` |
+| `GET /healthz` | `{"status": "ok", "version": "0.3.0"}` |
 
 Errors are always `{"error": "..."}`: `403` header, `404` unknown container, Docker 4xx passed
 through (e.g. `409`), `502` for Docker 5xx, `503` if the daemon is unreachable.
 
 ## How auto-stop works
 
-Every `JADOCK_SAMPLE_INTERVAL` seconds, for each **running** container with `jadock.autostop=true`
+Every `JADOCK_SAMPLE_INTERVAL` seconds, for each **running** container whose Auto-stop box is ticked
 (not protected, not Jadock), Jadock reads `stats(stream=False)` and computes:
 
 * **CPU %** from the `cpu_stats` / `precpu_stats` deltas: `cpu_delta / system_delta x online_cpus x 100`.
@@ -208,8 +226,8 @@ Jadock stops the container gracefully (`jadock.stop_timeout`) and logs the reaso
 
 SQLite at `/data/jadock.db` (named volume `jadock-data`): `samples`, `learned`, `audit_log`
 (every start/stop/delete with source `ui|controller|dry-run` and reason), `feedback_events`, `settings` (values saved from
-the settings page) and a `schema_version` table (migrations live in `jadock/storage.py`). Version 0.2.0 migrates the
-database from schema 1 to 2 automatically and keeps the existing audit log.
+the settings page), `autostop` (the ticked containers) and a `schema_version` table (migrations live in `jadock/storage.py`). Upgrades migrate the
+database automatically (schema 3 in 0.3.0) and keep the existing data, including the audit log.
 
 ```bash
 docker compose exec jadock python -c "import sqlite3;[print(r) for r in sqlite3.connect('/data/jadock.db').execute('select datetime(ts,\'unixepoch\'),container_name,action,source,reason from audit_log order by id desc limit 20')]"
@@ -229,7 +247,8 @@ docker compose exec jadock python -c "import sqlite3;[print(r) for r in sqlite3.
 * A **gated sample** is a 1-minute aggregate; the "200 samples" minimum therefore means about 200 quiet minutes.
 * Feedback adjustments (idle-window and threshold scaling) apply only when `JADOCK_LEARNING=true`; false positives are always recorded.
 * A false positive is any start event within 5 minutes after an automatic stop, not only UI clicks. Dry-run never counts.
-* `protect` wins over `autostop`; protected containers are not sampled at all.
+* The Auto-stop checkbox replaces the `jadock.autostop` label (the label is ignored). Compose containers are keyed by project + service, others by name, so the choice survives recreation.
+* `protect` wins over the checkbox; protected containers are not sampled at all.
 * Learned I/O thresholds use the same method as CPU, with their own floor (1 KiB/s) and ceiling (the env limits).
 * "Default settings" are the environment-configurable values plus the three container-label defaults (idle minutes, stop timeout, CPU ceiling). Saved values override the environment until reset.
 * Last measured values come from the auto-stop sampler, so only sampled containers have them; Jadock does not sample every container just to fill the pop-up.

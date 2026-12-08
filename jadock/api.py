@@ -17,6 +17,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import __version__
+from .autostop import AutoStopStore
 from .config import Settings, SettingsError
 from .controller import Controller
 from .docker_client import ContainerInfo, ContainerRef, JadockError, is_running
@@ -45,6 +46,7 @@ class Backend(Protocol):
     """What the API needs from DockerService (lets tests use a fake)."""
 
     def list_containers(self) -> list[ContainerInfo]: ...
+    def resolve(self, ref: str) -> ContainerRef: ...
     def start(self, ref: str) -> ContainerRef: ...
     def stop(self, ref: str, timeout: int) -> ContainerRef: ...
     def remove(self, ref: str, confirm_name: str) -> ContainerRef: ...
@@ -107,8 +109,10 @@ def create_app(
     storage: Storage,
     controller: Controller | None = None,
     store: SettingsStore | None = None,
+    autostop: AutoStopStore | None = None,
 ) -> FastAPI:
     store = store or SettingsStore(settings, storage)
+    autostop = autostop or AutoStopStore(storage)
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         if controller is not None:
@@ -224,6 +228,25 @@ def create_app(
             raise JadockError(400, "confirm_name (the container name) is required.")
         target = await asyncio.to_thread(perform, "delete", ref, confirm)
         return {"ok": True, "action": "delete", "id": target.id, "name": target.name}
+
+    def set_autostop(ref: str, enabled: bool) -> ContainerRef:
+        """Blocking: runs in a worker thread."""
+        target = service.resolve(ref)
+        if target.is_self:
+            raise JadockError(409, "Jadock does not monitor its own container.")
+        if enabled and target.protected:
+            raise JadockError(409, "This container is protected (label jadock.protect=true), so it is never stopped automatically.")
+        autostop.set(target.key, target.name, enabled)
+        return target
+
+    @app.post("/api/containers/{ref}/autostop", dependencies=[Depends(require_csrf)])
+    async def autostop_container(request: Request, ref: str = PathParam(pattern=CONTAINER_REF)) -> dict[str, Any]:
+        body = await read_json(request)
+        enabled = body.get("enabled") if isinstance(body, dict) else None
+        if not isinstance(enabled, bool):
+            raise JadockError(400, 'Expected a JSON body like {"enabled": true}.')
+        target = await asyncio.to_thread(set_autostop, ref, enabled)
+        return {"ok": True, "action": "autostop", "id": target.id, "name": target.name, "enabled": enabled}
 
     # -- settings ---------------------------------------------------------------
     @app.get("/api/settings")
