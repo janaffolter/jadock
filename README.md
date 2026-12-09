@@ -235,6 +235,25 @@ NAPDOCK_DB_PATH=./napdock.db python -m napdock     # needs access to a Docker so
 The code is a small FastAPI application (`napdock/`) with one static HTML page and no build step: `api.py` (HTTP), `docker_client.py` (Docker SDK),
 `controller.py` and `idle.py` (auto-stop), `learning.py`, `metrics.py`, `storage.py` (SQLite, versioned schema), `settings_store.py`, `autostop.py` and `links.py`.
 
+## Releasing (maintainers)
+
+Pushing a version tag publishes the image to GHCR through the GitHub Actions workflow in `.github/workflows/publish-image.yml`:
+
+```bash
+# 1. bump __version__ in napdock/__init__.py (and the version in docker-compose.yml / Dockerfile comments), commit and push
+# 2. tag the commit with "v" + that version and push the tag
+git tag v0.4.2
+git push origin v0.4.2
+```
+
+The workflow runs the tests, checks that the tag matches `__version__`, builds the image for **linux/amd64 and linux/arm64**, and pushes it to
+`ghcr.io/janaffolter/napdock` as `0.4.2`, `0.4`, and `latest` (the short `0` tag appears from version 1.0; pre-release tags such as `v0.5.0-rc1` never get `latest`).
+It needs no secret: it logs in to GHCR with the built-in `GITHUB_TOKEN`.
+
+One-time setup, if the package was first pushed by hand with a personal token: open the
+[package settings](https://github.com/users/janaffolter/packages/container/napdock/settings), choose **Manage Actions access**, and add this repository with the **Write** role.
+Otherwise the push fails with `denied: permission_denied`. Packages first pushed by the workflow are linked to the repository automatically.
+
 ## Troubleshooting
 
 * **"Cannot talk to Docker ... Permission denied":** the container user cannot read the socket. Set `DOCKER_GID` to the socket's group
