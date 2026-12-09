@@ -35,3 +35,9 @@ def test_tag_must_match_the_code_version():
     assert "does not match __version__" in WORKFLOW
     version = re.search(r'__version__ = "([^"]+)"', (ROOT / "napdock" / "__init__.py").read_text()).group(1)
     assert re.fullmatch(r"\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?", version), version  # a version a tag can match
+
+
+def test_checkout_supports_sha256_repositories():
+    # This repository uses SHA-256 object ids; checkout@v4 cannot fetch them (it always inits a SHA-1 repo).
+    assert "actions/checkout@v6" in WORKFLOW
+    assert "actions/checkout@v4" not in WORKFLOW
